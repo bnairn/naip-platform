@@ -1,0 +1,26 @@
+[project]
+name = "naip-platform"
+version = "0.0.0"
+description = "Nairn AI Projects: shared, versioned building blocks for every app (uv workspace)"
+requires-python = ">=3.11"
+dependencies = ["naip-obs"]
+
+[tool.uv.sources]
+naip-obs = { workspace = true }
+
+[tool.uv.workspace]
+members = ["packages/*"]
+
+[tool.uv]
+# Supply-chain cooldown: don't resolve package versions published in the last 7 days.
+exclude-newer = "7 days"
+
+[dependency-groups]
+dev = ["pytest>=8", "ruff>=0.8"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+
+[tool.ruff.lint.isort]
+known-first-party = ["naip"]

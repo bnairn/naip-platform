@@ -1,0 +1,112 @@
+"""naip-obs: span tree, LLM usage/cost, privacy defaults, errors, JSON logs. In-memory exporter, no network."""
+
+import json
+import logging
+
+import pytest
+from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
+
+from naip.obs import RunContext, cost_usd, tracing
+from naip.obs.logs import JsonFormatter
+from naip.obs.settings import ObsSettings
+
+
+def settings(**kw):
+    base = {"service": "test-app", "environment": "test", "sink": "stdout", "capture_payloads": False, "serverless": True,
+                "otlp_endpoint": None, "langfuse_base_url": None, "langfuse_public_key": None, "langfuse_secret_key": None}
+    return ObsSettings(**{**base, **kw})
+
+
+@pytest.fixture()
+def spans(monkeypatch):
+    from opentelemetry import trace
+    from opentelemetry.sdk.resources import Resource
+    from opentelemetry.sdk.trace import TracerProvider
+    from opentelemetry.sdk.trace.export import SimpleSpanProcessor
+    exp = InMemorySpanExporter()
+    provider = TracerProvider(resource=Resource.create({"service.name": "test-app"}))
+    provider.add_span_processor(SimpleSpanProcessor(exp))
+    monkeypatch.setattr(tracing, "_provider", provider)
+    monkeypatch.setattr(tracing, "_settings", settings())
+    monkeypatch.setattr(tracing, "_tracer", lambda: provider.get_tracer("t"))
+    yield exp
+    trace  # noqa: B018
+
+
+def by_name(exp):
+    return {s.name: s for s in exp.get_finished_spans()}
+
+
+def test_run_with_tool_and_llm_builds_a_tree_with_usage_and_cost(spans):
+    usage = {"input_tokens": 1000, "output_tokens": 200, "cache_read_input_tokens": 5000}
+    with RunContext("chat", session="D1", user="bryan", channel="dm") as run, \
+            run.tool("search_work", results=12), run.llm("claude-opus-5-5", purpose="answer") as call:
+        assert call.record_usage(usage) == pytest.approx((1000 * 4 + 200 * 20 + 5000 * 0.20) / 1e6)
+    s = by_name(spans)
+    root, tool, gen = s["chat"], s["search_work"], s["answer"]
+    assert tool.parent.span_id == root.context.span_id and gen.parent.span_id == tool.context.span_id
+    assert root.attributes["langfuse.trace.name"] == "chat" and root.attributes["langfuse.session.id"] == "D1"
+    assert root.attributes["langfuse.observation.metadata.channel"] == "dm"
+    assert tool.attributes["langfuse.observation.type"] == "tool"
+    assert gen.attributes["langfuse.observation.type"] == "generation"
+    assert gen.attributes["gen_ai.usage.input_tokens"] == 1000 and gen.attributes["gen_ai.request.model"] == "claude-opus-5-5"
+    assert json.loads(gen.attributes["langfuse.observation.cost_details"])["total"] > 0
+
+
+def test_payloads_are_not_captured_unless_enabled(spans, monkeypatch):
+    with RunContext("job") as run:
+        run.input({"prompt": "very private text"})
+        run.output("private answer")
+    assert not any("private" in str(v) for v in by_name(spans)["job"].attributes.values())
+    monkeypatch.setattr(tracing, "_settings", settings(capture_payloads=True))
+    with RunContext("job2") as run:
+        run.input({"prompt": "ok to keep"})
+    assert "ok to keep" in by_name(spans)["job2"].attributes["langfuse.observation.input"]
+
+
+def test_errors_mark_spans_and_propagate(spans):
+    with pytest.raises(ValueError), RunContext("job") as run, run.step("parse"):
+        raise ValueError("bad")
+    s = by_name(spans)
+    assert s["parse"].status.status_code.name == "ERROR" and s["job"].status.status_code.name == "ERROR"
+    assert s["job"].attributes["langfuse.observation.level"] == "ERROR"
+
+
+def test_unknown_model_records_tokens_without_cost(spans):
+    with RunContext("j") as run, run.llm("x-ai/grok-4.20") as call:
+        assert call.record_usage({"prompt_tokens": 10, "completion_tokens": 5}) is None
+    gen = by_name(spans)["llm"]
+    assert gen.attributes["gen_ai.usage.input_tokens"] == 10 and "langfuse.observation.cost_details" not in gen.attributes
+
+
+def test_cost_table():
+    assert cost_usd("claude-sonnet-5-5", 1_000_000, 1_000_000) == 12.0
+    assert cost_usd("claude-haiku-4-5", 0, 0, cache_read_tokens=1_000_000) == pytest.approx(0.1)
+    assert cost_usd("unknown") is None
+
+
+def test_json_logs_carry_trace_ids_and_extra_fields(spans):
+    rec = logging.LogRecord("app", logging.INFO, "", 0, "hello %s", ("world",), None)
+    rec.job = "draft"
+    with RunContext("job"):
+        out = json.loads(JsonFormatter("svc").format(rec))
+    assert out["message"] == "hello world" and out["job"] == "draft" and len(out["trace_id"]) == 32
+
+
+def test_langfuse_sink_without_keys_disables_tracing():
+    assert tracing._exporter(settings(sink="langfuse")) is None
+    assert tracing._exporter(settings(sink="none")) is None
+
+
+def test_module_level_helpers_nest_under_the_current_run(spans):
+    from naip.obs import llm, tool
+
+    def deep_helper():
+        with llm("claude-sonnet-5-5", purpose="extract") as call:
+            call.record_usage({"input_tokens": 10, "output_tokens": 2})
+
+    with RunContext("job"), tool("lookup"):
+        deep_helper()
+    s = by_name(spans)
+    assert s["extract"].parent.span_id == s["lookup"].context.span_id
+    assert s["lookup"].parent.span_id == s["job"].context.span_id
