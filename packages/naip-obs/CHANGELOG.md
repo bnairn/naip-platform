@@ -1,5 +1,13 @@
 # naip-obs changelog
 
+## 0.3.0 (2026-12-11)
+- Health and cost events: one OTLP log record per run, LLM call, tool call and HTTP request
+  (`naip.obs.events`, `record_request`). Numbers only: names, status, duration, model, tokens,
+  cost, trace_id. Sent when `NAIP_EVENTS_ENDPOINT` is set (with `NAIP_EVENTS_USER` /
+  `NAIP_EVENTS_TOKEN` for Basic auth); `NAIP_WORKLOAD` groups processes into one app.
+- Events work without a trace sink, so an app can send health and cost without sending traces.
+- Requires OpenTelemetry 1.40+.
+
 ## 0.2.1 (2026-12-11)
 - `configure(logs=False)`: tracing only, for apps that already set up their own logging.
 

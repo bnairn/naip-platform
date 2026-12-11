@@ -120,3 +120,57 @@ def test_configure_without_logs_leaves_handlers_alone(monkeypatch):
     tracing.configure("x", logs=False, settings=settings(sink="none"))
     assert lg.getLogger().handlers == before
     monkeypatch.setattr(tracing, "_settings", None)
+
+
+def test_events_carry_run_llm_tool_and_http_without_content(monkeypatch):
+    from opentelemetry.sdk._logs.export import InMemoryLogRecordExporter
+
+    from naip.obs import events, tracing
+    from naip.obs.settings import ObsSettings
+
+    monkeypatch.setattr(events, "_provider", None)
+    s = ObsSettings.from_env("cos-prep")
+    s = s.__class__(**{**s.__dict__, "workload": "chief-of-staff", "serverless": True})
+    mem = InMemoryLogRecordExporter()
+    assert events.configure_events(s, exporter=mem)
+    monkeypatch.setattr(tracing, "_settings", s)
+
+    with tracing.RunContext("cos-prep", user="bryan") as run:
+        with run.tool("search_work", query="SECRET PROMPT"):
+            pass
+        with run.llm("claude-sonnet-5-5", purpose="prep draft") as call:
+            call.input("SECRET PROMPT")
+            call.record_usage({"input_tokens": 1000, "output_tokens": 200})
+    events.record_request("/conversations/{id}", "GET", 200, 0.05)
+    events.flush()
+
+    recs = [r.log_record if hasattr(r, "log_record") else r for r in mem.get_finished_logs()]
+    by = {dict(r.attributes)["event"]: dict(r.attributes) for r in recs}
+    assert set(by) == {"run", "tool", "llm", "http"}
+    llm = by["llm"]
+    assert llm["workload"] == "chief-of-staff" and llm["component"] == "cos-prep"
+    assert llm["model"] == "claude-sonnet-5-5" and llm["tokens_in"] == 1000 and llm["cost_usd"] > 0
+    assert by["run"]["status"] == "ok" and by["run"]["name"] == "cos-prep"
+    assert by["http"]["route"] == "/conversations/{id}"
+    assert not any("SECRET" in str(v) for a in by.values() for v in a.values())
+    monkeypatch.setattr(events, "_provider", None)
+
+
+def test_failed_run_event_has_error_status(monkeypatch):
+    from opentelemetry.sdk._logs.export import InMemoryLogRecordExporter
+
+    from naip.obs import events, tracing
+    from naip.obs.settings import ObsSettings
+
+    monkeypatch.setattr(events, "_provider", None)
+    mem = InMemoryLogRecordExporter()
+    events.configure_events(ObsSettings.from_env("job"), exporter=mem)
+    try:
+        with tracing.RunContext("job"):
+            raise ValueError("boom")
+    except ValueError:
+        pass
+    events.flush()
+    run = next(dict((r.log_record if hasattr(r, "log_record") else r).attributes) for r in mem.get_finished_logs())
+    assert run["status"] == "error" and run["error_type"] == "ValueError"
+    monkeypatch.setattr(events, "_provider", None)

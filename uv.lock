@@ -215,7 +215,7 @@ source = { editable = "packages/naip-cost" }
 
 [[package]]
 name = "naip-obs"
-version = "0.2.1"
+version = "0.3.0"
 source = { editable = "packages/naip-obs" }
 dependencies = [
     { name = "opentelemetry-api" },
@@ -225,9 +225,9 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
-    { name = "opentelemetry-api", specifier = ">=1.27" },
-    { name = "opentelemetry-exporter-otlp-proto-http", specifier = ">=1.27" },
-    { name = "opentelemetry-sdk", specifier = ">=1.27" },
+    { name = "opentelemetry-api", specifier = ">=1.40" },
+    { name = "opentelemetry-exporter-otlp-proto-http", specifier = ">=1.40" },
+    { name = "opentelemetry-sdk", specifier = ">=1.40" },
 ]
 provides-extras = ["cost"]
 

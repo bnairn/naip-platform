@@ -14,6 +14,7 @@ import base64
 import json
 import logging
 import threading
+import time
 from contextlib import contextmanager
 from typing import Any, Self
 
@@ -23,6 +24,7 @@ from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.trace.export import BatchSpanProcessor, ConsoleSpanExporter, SpanExporter
 from opentelemetry.trace import Status, StatusCode
 
+from naip.obs import events
 from naip.obs.settings import ObsSettings
 
 log = logging.getLogger("naip.obs")
@@ -72,14 +74,16 @@ def configure(service: str | None = None, json_logs: bool | None = None, *, logs
             trace.set_tracer_provider(provider)
             _provider = provider
         _settings = s
-        log.info("naip.obs configured: service=%s sink=%s payloads=%s", s.service,
-                 s.sink if exp is not None else "none", s.capture_payloads)
+        ev = events.configure_events(s)
+        log.info("naip.obs configured: service=%s sink=%s payloads=%s events=%s", s.service,
+                 s.sink if exp is not None else "none", s.capture_payloads, ev)
         return s
 
 
 def flush(timeout_millis: int = 5000) -> None:
     if _provider is not None:
         _provider.force_flush(timeout_millis)
+    events.flush(timeout_millis)
 
 
 def _tracer() -> trace.Tracer:
@@ -129,6 +133,7 @@ class LLMCall(_Span):
     def __init__(self, span: trace.Span, model: str) -> None:
         super().__init__(span)
         self.model = model
+        self.usage: dict[str, Any] = {}
 
     def record_usage(self, usage: Any, model: str | None = None) -> float | None:
         """Accepts an Anthropic or OpenAI usage object (or dict). Sets tokens and, with naip-cost, cost."""
@@ -158,6 +163,8 @@ class LLMCall(_Span):
         if cost is not None:
             s.set_attribute("langfuse.observation.cost_details", json.dumps({"total": cost}))
             s.set_attribute("naip.cost_usd", cost)
+        self.usage = {"model": model, "tokens_in": inp, "tokens_out": out, "tokens_cache_read": read,
+                      "tokens_cache_write": write, "cost_usd": cost}
         return cost
 
 
@@ -170,6 +177,7 @@ class RunContext(_Span):
         self._cm = None
 
     def __enter__(self) -> Self:
+        self._t0 = time.monotonic()
         self._cm = _tracer().start_as_current_span(self.name, record_exception=False, set_status_on_exception=False)
         super().__init__(self._cm.__enter__())
         s = self.span
@@ -190,7 +198,11 @@ class RunContext(_Span):
             self.span.record_exception(exc)
             self.span.set_status(Status(StatusCode.ERROR, type(exc).__name__))
             self.span.set_attribute("langfuse.observation.level", "ERROR")
+        trace_id = current_trace_id()
         self._cm.__exit__(exc_type, exc, tb)
+        events.emit("run", name=self.name, status="error" if exc is not None else "ok",
+                    error_type=type(exc).__name__ if exc is not None else None,
+                    duration_s=round(time.monotonic() - self._t0, 3), trace_id=trace_id)
         if _settings and _settings.serverless:
             flush()
         return False  # never swallow
@@ -205,8 +217,21 @@ class RunContext(_Span):
         return llm(model, purpose, **metadata)
 
 
+def _child_event(kind: str, name: str, wrapper: _Span, err: BaseException | None, t0: float) -> None:
+    fields: dict[str, Any] = {"name": name, "status": "error" if err is not None else "ok",
+                              "error_type": type(err).__name__ if err is not None else None,
+                              "duration_s": round(time.monotonic() - t0, 3), "trace_id": current_trace_id()}
+    if kind == "generation":
+        fields["model"] = getattr(wrapper, "model", None)
+        fields.update(getattr(wrapper, "usage", {}) or {})
+        events.emit("llm", purpose=name, **fields)
+    elif kind == "tool":
+        events.emit("tool", **fields)
+
+
 @contextmanager
 def _child(name: str, kind: str, cls=_Span, **extra):
+    t0 = time.monotonic()
     with _tracer().start_as_current_span(name, record_exception=False, set_status_on_exception=False) as span:
         span.set_attribute("langfuse.observation.type", kind)
         wrapper = cls(span, **extra)
@@ -216,7 +241,9 @@ def _child(name: str, kind: str, cls=_Span, **extra):
             span.record_exception(e)
             span.set_status(Status(StatusCode.ERROR, type(e).__name__))
             span.set_attribute("langfuse.observation.level", "ERROR")
+            _child_event(kind, name, wrapper, e, t0)
             raise
+        _child_event(kind, name, wrapper, None, t0)
 
 
 @contextmanager

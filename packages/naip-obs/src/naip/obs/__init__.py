@@ -12,12 +12,16 @@
 
 Defaults are privacy-first: prompt and response text are never captured unless the app sets
 NAIP_CAPTURE_PAYLOADS=true (and Ari never should). With no sink configured, spans are no-ops.
+
+Health and cost events (one per run, LLM call, tool call and HTTP request; numbers only, no content)
+go to NAIP_EVENTS_ENDPOINT when it is set: see naip.obs.events.
 """
 
+from naip.obs.events import record_request
 from naip.obs.logs import configure_logging, get_logger
 from naip.obs.pricing import PRICES_AS_OF, cost_usd
 from naip.obs.tracing import RunContext, configure, current_trace_id, flush, llm, step, tool
 
 __all__ = ["PRICES_AS_OF", "RunContext", "configure", "configure_logging", "cost_usd", "current_trace_id", "flush",
-           "get_logger", "llm", "step", "tool"]
-__version__ = "0.2.1"
+           "get_logger", "llm", "record_request", "step", "tool"]
+__version__ = "0.3.0"

@@ -21,15 +21,20 @@ class ObsSettings:
     langfuse_base_url: str | None
     langfuse_public_key: str | None
     langfuse_secret_key: str | None
+    workload: str = "app"               # the app this process belongs to, e.g. "chief-of-staff"
+    events_endpoint: str | None = None  # OTLP base URL for health/cost events (Grafana Cloud)
+    events_user: str | None = None      # Basic-auth user (Grafana Cloud instance ID)
+    events_token: str | None = None
 
     @classmethod
     def from_env(cls, service: str | None = None) -> ObsSettings:
         langfuse = bool(os.environ.get("LANGFUSE_PUBLIC_KEY") and os.environ.get("LANGFUSE_SECRET_KEY"))
         sink = os.environ.get("NAIP_TRACE_SINK") or ("langfuse" if langfuse else "none")
         in_cloud = bool(os.environ.get("K_SERVICE") or os.environ.get("CLOUD_RUN_JOB"))
+        svc = (service or os.environ.get("NAIP_SERVICE") or os.environ.get("K_SERVICE")
+               or os.environ.get("CLOUD_RUN_JOB") or "app")
         return cls(
-            service=service or os.environ.get("NAIP_SERVICE") or os.environ.get("K_SERVICE")
-            or os.environ.get("CLOUD_RUN_JOB") or "app",
+            service=svc,
             environment=os.environ.get("NAIP_ENV") or ("production" if in_cloud else "local"),
             sink=sink.lower(),
             capture_payloads=_bool("NAIP_CAPTURE_PAYLOADS"),
@@ -38,4 +43,8 @@ class ObsSettings:
             langfuse_base_url=(os.environ.get("LANGFUSE_BASE_URL") or "https://us.cloud.langfuse.com").rstrip("/"),
             langfuse_public_key=os.environ.get("LANGFUSE_PUBLIC_KEY"),
             langfuse_secret_key=os.environ.get("LANGFUSE_SECRET_KEY"),
+            workload=os.environ.get("NAIP_WORKLOAD") or svc,
+            events_endpoint=os.environ.get("NAIP_EVENTS_ENDPOINT") or None,
+            events_user=os.environ.get("NAIP_EVENTS_USER") or None,
+            events_token=os.environ.get("NAIP_EVENTS_TOKEN") or None,
         )
