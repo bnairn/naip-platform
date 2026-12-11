@@ -49,9 +49,12 @@ def _exporter(s: ObsSettings) -> SpanExporter | None:
     return None
 
 
-def configure(service: str | None = None, json_logs: bool | None = None, *, exporter: SpanExporter | None = None,
-              settings: ObsSettings | None = None) -> ObsSettings:
-    """Set up logs and tracing once at startup. Safe to call more than once (later calls are ignored)."""
+def configure(service: str | None = None, json_logs: bool | None = None, *, logs: bool = True,
+              exporter: SpanExporter | None = None, settings: ObsSettings | None = None) -> ObsSettings:
+    """Set up logs and tracing once at startup. Safe to call more than once (later calls are ignored).
+
+    logs=False leaves the app's own logging untouched (tracing only), for apps that already configure logging.
+    """
     global _provider, _settings
     from naip.obs.logs import configure_logging
 
@@ -59,7 +62,8 @@ def configure(service: str | None = None, json_logs: bool | None = None, *, expo
         if _settings is not None:
             return _settings
         s = settings or ObsSettings.from_env(service)
-        configure_logging(s.service, json_logs)
+        if logs:
+            configure_logging(s.service, json_logs)
         exp = exporter or _exporter(s)
         if exp is not None:
             provider = TracerProvider(resource=Resource.create({

@@ -110,3 +110,13 @@ def test_module_level_helpers_nest_under_the_current_run(spans):
     s = by_name(spans)
     assert s["extract"].parent.span_id == s["lookup"].context.span_id
     assert s["lookup"].parent.span_id == s["job"].context.span_id
+
+
+def test_configure_without_logs_leaves_handlers_alone(monkeypatch):
+    import logging as lg
+    monkeypatch.setattr(tracing, "_settings", None)
+    monkeypatch.setattr(tracing, "_provider", None)
+    before = list(lg.getLogger().handlers)
+    tracing.configure("x", logs=False, settings=settings(sink="none"))
+    assert lg.getLogger().handlers == before
+    monkeypatch.setattr(tracing, "_settings", None)

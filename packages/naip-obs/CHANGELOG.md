@@ -1,5 +1,8 @@
 # naip-obs changelog
 
+## 0.2.1 (2026-12-11)
+- `configure(logs=False)`: tracing only, for apps that already set up their own logging.
+
 ## 0.2.0 (2026-12-11)
 - Cost on LLM spans now comes from **naip-cost** (the one dated price table) when it's installed; naip-obs no
   longer carries its own table. Without naip-cost, spans record tokens only.
