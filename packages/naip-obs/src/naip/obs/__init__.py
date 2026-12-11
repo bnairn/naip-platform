@@ -20,4 +20,4 @@ from naip.obs.tracing import RunContext, configure, current_trace_id, flush, llm
 
 __all__ = ["PRICES_AS_OF", "RunContext", "configure", "configure_logging", "cost_usd", "current_trace_id", "flush",
            "get_logger", "llm", "step", "tool"]
-__version__ = "0.1.0"
+__version__ = "0.2.0"

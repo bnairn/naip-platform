@@ -23,7 +23,6 @@ from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.trace.export import BatchSpanProcessor, ConsoleSpanExporter, SpanExporter
 from opentelemetry.trace import Status, StatusCode
 
-from naip.obs.pricing import cost_usd
 from naip.obs.settings import ObsSettings
 
 log = logging.getLogger("naip.obs")
@@ -128,23 +127,30 @@ class LLMCall(_Span):
         self.model = model
 
     def record_usage(self, usage: Any, model: str | None = None) -> float | None:
-        """Accepts an Anthropic or OpenAI usage object (or dict). Sets tokens and cost; returns cost in USD."""
-        def get(*names: str) -> int:
-            for n in names:
-                v = usage.get(n) if isinstance(usage, dict) else getattr(usage, n, None)
-                if v:
-                    return int(v)
-            return 0
+        """Accepts an Anthropic or OpenAI usage object (or dict). Sets tokens and, with naip-cost, cost."""
+        from naip.obs import pricing
+
         model = model or self.model
-        inp, out = get("input_tokens", "prompt_tokens"), get("output_tokens", "completion_tokens")
-        read, write = get("cache_read_input_tokens"), get("cache_creation_input_tokens")
+        if pricing.available():
+            u = pricing.normalize_usage(usage)
+            inp, out, read = u.input_tokens, u.output_tokens, u.cache_read_tokens
+            write = u.cache_write_5m_tokens + u.cache_write_1h_tokens
+            cost = pricing.compute_cost(model, u) if pricing.price_for(model) else None
+        else:
+            def get(*names: str) -> int:
+                for n in names:
+                    v = usage.get(n) if isinstance(usage, dict) else getattr(usage, n, None)
+                    if v:
+                        return int(v)
+                return 0
+            inp, out = get("input_tokens", "prompt_tokens"), get("output_tokens", "completion_tokens")
+            read, write, cost = get("cache_read_input_tokens"), get("cache_creation_input_tokens"), None
         s = self.span
         s.set_attribute("gen_ai.response.model", model)
         s.set_attribute("gen_ai.usage.input_tokens", inp)
         s.set_attribute("gen_ai.usage.output_tokens", out)
         s.set_attribute("langfuse.observation.usage_details", json.dumps(
             {"input": inp, "output": out, "cache_read_input_tokens": read, "cache_creation_input_tokens": write}))
-        cost = cost_usd(model, inp, out, read, write)
         if cost is not None:
             s.set_attribute("langfuse.observation.cost_details", json.dumps({"total": cost}))
             s.set_attribute("naip.cost_usd", cost)

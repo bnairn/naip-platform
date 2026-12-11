@@ -1,5 +1,11 @@
 # naip-obs changelog
 
+## 0.2.0 (2026-12-11)
+- Cost on LLM spans now comes from **naip-cost** (the one dated price table) when it's installed; naip-obs no
+  longer carries its own table. Without naip-cost, spans record tokens only.
+- `record_usage()` uses naip-cost's usage normalisation: 5-minute and 1-hour cache writes priced separately,
+  OpenAI cached prompt tokens recognised.
+
 ## 0.1.0 (2026-12-10)
 - `configure()`: env-aware logging (JSON in the cloud, with trace ids) and OpenTelemetry tracing.
 - `RunContext` plus module-level `tool()`, `step()`, `llm()` spans; errors marked and re-raised.

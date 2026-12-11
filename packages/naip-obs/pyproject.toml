@@ -1,6 +1,6 @@
 [project]
 name = "naip-obs"
-version = "0.1.0"
+version = "0.2.0"
 description = "Observability for Nairn AI Projects: structured logs, OpenTelemetry traces, LLM spans with usage and cost (Langfuse via OTLP)"
 requires-python = ">=3.11"
 dependencies = [
@@ -8,6 +8,10 @@ dependencies = [
     "opentelemetry-sdk>=1.27",
     "opentelemetry-exporter-otlp-proto-http>=1.27",
 ]
+
+[project.optional-dependencies]
+# Cost on LLM spans: install naip-cost alongside (pinned to a naip-platform tag in the app).
+cost = []
 
 [build-system]
 requires = ["hatchling"]

@@ -5,14 +5,16 @@ versioned packages. Plan: `AI-PLATFORM-COMPONENT-PLAN.md` and the PRDs in `platf
 
 | Package | What | Version |
 |---|---|---|
-| [`naip-obs`](packages/naip-obs) | Structured logs, OpenTelemetry traces, LLM spans with tokens and cost; Langfuse via OTLP | 0.1.0 |
+| [`naip-obs`](packages/naip-obs) | Structured logs, OpenTelemetry traces, LLM spans with tokens and cost; Langfuse via OTLP | 0.2.0 |
+| [`naip-cost`](packages/naip-cost) | The one dated price table, usage normalisation, cost ledger with attribution, budget guard | 0.1.0 |
 
 ## Install in an app
 
-Pin a tag (no git needed in the image):
+Pin tags (no git needed in the image). Install naip-cost alongside naip-obs to get cost on LLM spans:
 
 ```
-naip-obs @ https://github.com/bnairn/naip-platform/archive/refs/tags/naip-obs-v0.1.0.tar.gz#subdirectory=packages/naip-obs
+naip-obs @ https://github.com/bnairn/naip-platform/archive/refs/tags/naip-obs-v0.2.0.tar.gz#subdirectory=packages/naip-obs
+naip-cost @ https://github.com/bnairn/naip-platform/archive/refs/tags/naip-cost-v0.1.0.tar.gz#subdirectory=packages/naip-cost
 ```
 
 ## naip-obs in 30 seconds
@@ -32,11 +34,25 @@ with RunContext("nightly-job", user="bryan") as run:
 Environment: `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`, `LANGFUSE_BASE_URL` turn on the Langfuse sink
 (`NAIP_TRACE_SINK` = `none|stdout|otlp|langfuse` overrides). **Prompt and response text are never captured
 unless `NAIP_CAPTURE_PAYLOADS=true`.** `NAIP_FLUSH_ON_RUN_END=true` flushes at the end of each run (default
-on in Cloud Run jobs). Prices for cost live in `naip/obs/pricing.py` (dated).
+on in Cloud Run jobs). Prices come from naip-cost (`naip/cost/pricing.py`, dated).
+
+## naip-cost in 30 seconds
+
+```python
+from naip.cost import compute_cost, Ledger, BudgetExceeded
+
+compute_cost("claude-opus-5-5", resp.usage)                 # USD, cache tiers included
+ledger = Ledger(app="chief-of-staff")                       # or Ledger(sink="jsonl", path="costs.jsonl")
+ledger.record("claude-opus-5-5", resp.usage, feature="chat", user="bryan")
+ledger.summary(group_by=["feature"])
+with ledger.budget(daily_usd=10, on_soft=warn):             # BudgetExceeded at the cap
+    resp = client.messages.create(...)
+```
 
 ## Develop
 
 ```bash
+export UV_PROJECT_ENVIRONMENT=~/.venvs/naip-platform   # keep the venv outside iCloud (see below)
 uv sync && uv run ruff check . && uv run pytest
 ```
 
