@@ -1,6 +1,6 @@
 [project]
 name = "naip-obs"
-version = "0.4.0"
+version = "0.5.0"
 description = "Observability for Nairn AI Projects: structured logs, OpenTelemetry traces, LLM spans with usage and cost (Langfuse via OTLP)"
 requires-python = ">=3.11"
 dependencies = [

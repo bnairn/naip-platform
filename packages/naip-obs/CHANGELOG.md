@@ -1,5 +1,9 @@
 # naip-obs changelog
 
+## 0.5.0 (2026-12-11)
+- `naip.obs.asgi.RequestEvents(app, known_paths=())`: ASGI middleware emitting one `http` event per request
+  with the matched route template (never the concrete path), method, status and duration.
+
 ## 0.4.0 (2026-12-11)
 - `LLMCall.record_usage(usage, model, cost_usd=None)`: a provider-reported charge (e.g. OpenRouter's
   `usage.cost`) overrides the price table on the span and in the `llm` event.
