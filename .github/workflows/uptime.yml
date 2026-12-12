@@ -1,0 +1,49 @@
+# Uptime checks for every naip workload, every 15 minutes. Each check is sent to Grafana Cloud as an
+# "uptime" event (target, ok/error, HTTP status, response time) for the naip dashboards.
+# Numbers only. Needs repo secret NAIP_EVENTS_TOKEN (Grafana Cloud OTLP token).
+name: Uptime
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check endpoints and send events
+        env:
+          TOKEN: ${{ secrets.NAIP_EVENTS_TOKEN }}
+          ENDPOINT: https://otlp-gateway-prod-us-west-0.grafana.net/otlp/v1/logs
+          INSTANCE_ID: "1961754"
+        run: |
+          set -u
+          if [ -z "$TOKEN" ]; then echo "::notice::NAIP_EVENTS_TOKEN not set; skipping"; exit 0; fi
+          # workload|target|method|url|expected status
+          checks='ari|ari.nairn.us|GET|https://ari.nairn.us/health|200
+          chief-of-staff|chief-of-staff service|GET|https://chief-of-staff-vmln4c22gq-uw.a.run.app/ping|200
+          workgraph|workgraph-mcp service|POST|https://workgraph-mcp-413074094298.us-west1.run.app/mcp|401'
+          records=""
+          while IFS='|' read -r workload target method url expect; do
+            workload=$(echo "$workload" | xargs)
+            out=$(curl -s -o /dev/null -X "$method" -w '%{http_code} %{time_total}' --max-time 20 "$url" || echo "000 20")
+            code=${out% *}; secs=${out#* }
+            status=ok; [ "$code" = "$expect" ] || status=error
+            echo "$target: $code in ${secs}s ($status)"
+            attrs=$(printf '{"key":"%s","value":{"stringValue":"%s"}},' event uptime workload "$workload" \
+              component uptime-check target "$target" status "$status" status_code "$code" duration_s "$secs" \
+              environment production | sed 's/,$//')
+            rec=$(printf '{"timeUnixNano":"%s","severityText":"INFO","body":{"stringValue":"uptime"},"attributes":[%s]}' \
+              "$(date +%s%N)" "$attrs")
+            records="${records:+$records,}$rec"
+          done <<< "$checks"
+          body=$(printf '{"resourceLogs":[{"resource":{"attributes":[{"key":"service.name","value":{"stringValue":"uptime-check"}},{"key":"service.namespace","value":{"stringValue":"naip"}},{"key":"deployment.environment","value":{"stringValue":"production"}}]},"scopeLogs":[{"logRecords":[%s]}]}]}' "$records")
+          auth=$(printf '%s:%s' "$INSTANCE_ID" "$TOKEN" | base64 -w0)
+          code=$(curl -s -o /dev/null -w '%{http_code}' -X POST "$ENDPOINT" -H "Authorization: Basic $auth" \
+            -H "Content-Type: application/json" --data "$body")
+          echo "Grafana push: $code"
+          [ "$code" -lt 300 ] || exit 1

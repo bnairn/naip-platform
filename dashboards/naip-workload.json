@@ -1,0 +1,1423 @@
+{
+ "uid": "naip-workload",
+ "title": "naip: workload detail",
+ "tags": [
+  "naip"
+ ],
+ "timezone": "browser",
+ "schemaVersion": 39,
+ "time": {
+  "from": "now-7d",
+  "to": "now"
+ },
+ "refresh": "5m",
+ "editable": true,
+ "templating": {
+  "list": [
+   {
+    "name": "workload",
+    "label": "Workload",
+    "type": "custom",
+    "query": "ari,chief-of-staff,workgraph",
+    "options": [
+     {
+      "text": "ari",
+      "value": "ari",
+      "selected": false
+     },
+     {
+      "text": "chief-of-staff",
+      "value": "chief-of-staff",
+      "selected": false
+     },
+     {
+      "text": "workgraph",
+      "value": "workgraph",
+      "selected": false
+     }
+    ],
+    "multi": false,
+    "includeAll": false,
+    "current": {
+     "text": "ari",
+     "value": "ari"
+    }
+   }
+  ]
+ },
+ "panels": [
+  {
+   "type": "row",
+   "title": "$workload ($__range)",
+   "id": 1,
+   "collapsed": false,
+   "gridPos": {
+    "x": 0,
+    "y": 0,
+    "w": 24,
+    "h": 1
+   },
+   "panels": []
+  },
+  {
+   "type": "stat",
+   "title": "LLM cost",
+   "id": 2,
+   "gridPos": {
+    "x": 0,
+    "y": 1,
+    "w": 4,
+    "h": 4
+   },
+   "datasource": {
+    "type": "loki",
+    "uid": "grafanacloud-logs"
+   },
+   "targets": [
+    {
+     "expr": "sum(sum_over_time({service_namespace=\"naip\"} | event=\"llm\" | workload=~\"$workload\" | unwrap cost_usd | __error__=\"\" [$__range]))",
+     "queryType": "instant",
+     "legendFormat": "",
+     "refId": "A",
+     "datasource": {
+      "type": "loki",
+      "uid": "grafanacloud-logs"
+     }
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "currencyUSD",
+     "decimals": 2,
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "blue",
+        "value": null
+       }
+      ]
+     },
+     "color": {
+      "mode": "thresholds"
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "values": false
+    },
+    "colorMode": "value",
+    "graphMode": "none",
+    "textMode": "value"
+   }
+  },
+  {
+   "type": "stat",
+   "title": "LLM calls",
+   "id": 3,
+   "gridPos": {
+    "x": 4,
+    "y": 1,
+    "w": 4,
+    "h": 4
+   },
+   "datasource": {
+    "type": "loki",
+    "uid": "grafanacloud-logs"
+   },
+   "targets": [
+    {
+     "expr": "sum(count_over_time({service_namespace=\"naip\"} | event=\"llm\" | workload=~\"$workload\" [$__range]))",
+     "queryType": "instant",
+     "legendFormat": "",
+     "refId": "A",
+     "datasource": {
+      "type": "loki",
+      "uid": "grafanacloud-logs"
+     }
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short",
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "blue",
+        "value": null
+       }
+      ]
+     },
+     "color": {
+      "mode": "thresholds"
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "values": false
+    },
+    "colorMode": "value",
+    "graphMode": "none",
+    "textMode": "value"
+   }
+  },
+  {
+   "type": "stat",
+   "title": "Tokens in",
+   "id": 4,
+   "gridPos": {
+    "x": 8,
+    "y": 1,
+    "w": 4,
+    "h": 4
+   },
+   "datasource": {
+    "type": "loki",
+    "uid": "grafanacloud-logs"
+   },
+   "targets": [
+    {
+     "expr": "sum(sum_over_time({service_namespace=\"naip\"} | event=\"llm\" | workload=~\"$workload\" | unwrap tokens_in | __error__=\"\" [$__range]))",
+     "queryType": "instant",
+     "legendFormat": "",
+     "refId": "A",
+     "datasource": {
+      "type": "loki",
+      "uid": "grafanacloud-logs"
+     }
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short",
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "blue",
+        "value": null
+       }
+      ]
+     },
+     "color": {
+      "mode": "thresholds"
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "values": false
+    },
+    "colorMode": "value",
+    "graphMode": "none",
+    "textMode": "value"
+   }
+  },
+  {
+   "type": "stat",
+   "title": "Tokens out",
+   "id": 5,
+   "gridPos": {
+    "x": 12,
+    "y": 1,
+    "w": 4,
+    "h": 4
+   },
+   "datasource": {
+    "type": "loki",
+    "uid": "grafanacloud-logs"
+   },
+   "targets": [
+    {
+     "expr": "sum(sum_over_time({service_namespace=\"naip\"} | event=\"llm\" | workload=~\"$workload\" | unwrap tokens_out | __error__=\"\" [$__range]))",
+     "queryType": "instant",
+     "legendFormat": "",
+     "refId": "A",
+     "datasource": {
+      "type": "loki",
+      "uid": "grafanacloud-logs"
+     }
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short",
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "blue",
+        "value": null
+       }
+      ]
+     },
+     "color": {
+      "mode": "thresholds"
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "values": false
+    },
+    "colorMode": "value",
+    "graphMode": "none",
+    "textMode": "value"
+   }
+  },
+  {
+   "type": "stat",
+   "title": "Job runs",
+   "id": 6,
+   "gridPos": {
+    "x": 16,
+    "y": 1,
+    "w": 4,
+    "h": 4
+   },
+   "datasource": {
+    "type": "loki",
+    "uid": "grafanacloud-logs"
+   },
+   "targets": [
+    {
+     "expr": "sum(count_over_time({service_namespace=\"naip\"} | event=\"run\" | workload=~\"$workload\" [$__range]))",
+     "queryType": "instant",
+     "legendFormat": "",
+     "refId": "A",
+     "datasource": {
+      "type": "loki",
+      "uid": "grafanacloud-logs"
+     }
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short",
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "blue",
+        "value": null
+       }
+      ]
+     },
+     "color": {
+      "mode": "thresholds"
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "values": false
+    },
+    "colorMode": "value",
+    "graphMode": "none",
+    "textMode": "value"
+   }
+  },
+  {
+   "type": "stat",
+   "title": "Failed runs",
+   "id": 7,
+   "gridPos": {
+    "x": 20,
+    "y": 1,
+    "w": 4,
+    "h": 4
+   },
+   "datasource": {
+    "type": "loki",
+    "uid": "grafanacloud-logs"
+   },
+   "targets": [
+    {
+     "expr": "sum(count_over_time({service_namespace=\"naip\"} | event=\"run\" | workload=~\"$workload\" | status=\"error\" [$__range])) or vector(0)",
+     "queryType": "instant",
+     "legendFormat": "",
+     "refId": "A",
+     "datasource": {
+      "type": "loki",
+      "uid": "grafanacloud-logs"
+     }
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short",
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "green",
+        "value": null
+       },
+       {
+        "color": "red",
+        "value": 1
+       }
+      ]
+     },
+     "color": {
+      "mode": "thresholds"
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "values": false
+    },
+    "colorMode": "value",
+    "graphMode": "none",
+    "textMode": "value"
+   }
+  },
+  {
+   "type": "row",
+   "title": "Cost",
+   "id": 8,
+   "collapsed": false,
+   "gridPos": {
+    "x": 0,
+    "y": 5,
+    "w": 24,
+    "h": 1
+   },
+   "panels": []
+  },
+  {
+   "type": "timeseries",
+   "title": "LLM cost by model",
+   "id": 9,
+   "gridPos": {
+    "x": 0,
+    "y": 6,
+    "w": 12,
+    "h": 8
+   },
+   "datasource": {
+    "type": "loki",
+    "uid": "grafanacloud-logs"
+   },
+   "targets": [
+    {
+     "expr": "sum by (model) (sum_over_time({service_namespace=\"naip\"} | event=\"llm\" | workload=~\"$workload\" | unwrap cost_usd | __error__=\"\" [$__auto]))",
+     "queryType": "range",
+     "legendFormat": "{{model}}",
+     "refId": "A",
+     "datasource": {
+      "type": "loki",
+      "uid": "grafanacloud-logs"
+     }
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "currencyUSD",
+     "decimals": 3,
+     "custom": {
+      "drawStyle": "bars",
+      "stacking": {
+       "mode": "normal"
+      },
+      "fillOpacity": 80
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "legend": {
+     "displayMode": "table",
+     "placement": "right",
+     "calcs": [
+      "sum"
+     ]
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   }
+  },
+  {
+   "type": "bargauge",
+   "title": "LLM cost by purpose (top 15)",
+   "id": 10,
+   "gridPos": {
+    "x": 12,
+    "y": 6,
+    "w": 12,
+    "h": 8
+   },
+   "datasource": {
+    "type": "loki",
+    "uid": "grafanacloud-logs"
+   },
+   "targets": [
+    {
+     "expr": "topk(15, sum by (purpose) (sum_over_time({service_namespace=\"naip\"} | event=\"llm\" | workload=~\"$workload\" | unwrap cost_usd | __error__=\"\" [$__range])))",
+     "queryType": "instant",
+     "legendFormat": "{{purpose}}",
+     "refId": "A",
+     "datasource": {
+      "type": "loki",
+      "uid": "grafanacloud-logs"
+     }
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "currencyUSD",
+     "decimals": 3,
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "blue",
+        "value": null
+       }
+      ]
+     },
+     "color": {
+      "mode": "thresholds"
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "values": false
+    },
+    "orientation": "horizontal",
+    "displayMode": "basic",
+    "showUnfilled": true,
+    "valueMode": "color",
+    "namePlacement": "left"
+   }
+  },
+  {
+   "type": "row",
+   "title": "Jobs",
+   "id": 11,
+   "collapsed": false,
+   "gridPos": {
+    "x": 0,
+    "y": 14,
+    "w": 24,
+    "h": 1
+   },
+   "panels": []
+  },
+  {
+   "type": "bargauge",
+   "title": "Runs by job",
+   "id": 12,
+   "gridPos": {
+    "x": 0,
+    "y": 15,
+    "w": 8,
+    "h": 8
+   },
+   "datasource": {
+    "type": "loki",
+    "uid": "grafanacloud-logs"
+   },
+   "targets": [
+    {
+     "expr": "sum by (name) (count_over_time({service_namespace=\"naip\"} | event=\"run\" | workload=~\"$workload\" [$__range]))",
+     "queryType": "instant",
+     "legendFormat": "{{name}}",
+     "refId": "A",
+     "datasource": {
+      "type": "loki",
+      "uid": "grafanacloud-logs"
+     }
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short",
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "blue",
+        "value": null
+       }
+      ]
+     },
+     "color": {
+      "mode": "thresholds"
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "values": false
+    },
+    "orientation": "horizontal",
+    "displayMode": "basic",
+    "showUnfilled": true,
+    "valueMode": "color",
+    "namePlacement": "left"
+   }
+  },
+  {
+   "type": "bargauge",
+   "title": "Failures by job",
+   "id": 13,
+   "gridPos": {
+    "x": 8,
+    "y": 15,
+    "w": 8,
+    "h": 8
+   },
+   "datasource": {
+    "type": "loki",
+    "uid": "grafanacloud-logs"
+   },
+   "targets": [
+    {
+     "expr": "sum by (name) (count_over_time({service_namespace=\"naip\"} | event=\"run\" | workload=~\"$workload\" | status=\"error\" [$__range]))",
+     "queryType": "instant",
+     "legendFormat": "{{name}}",
+     "refId": "A",
+     "datasource": {
+      "type": "loki",
+      "uid": "grafanacloud-logs"
+     }
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short",
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "green",
+        "value": null
+       },
+       {
+        "color": "red",
+        "value": 1
+       }
+      ]
+     },
+     "color": {
+      "mode": "thresholds"
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "values": false
+    },
+    "orientation": "horizontal",
+    "displayMode": "basic",
+    "showUnfilled": true,
+    "valueMode": "color",
+    "namePlacement": "left"
+   }
+  },
+  {
+   "type": "bargauge",
+   "title": "Average duration by job",
+   "id": 14,
+   "gridPos": {
+    "x": 16,
+    "y": 15,
+    "w": 8,
+    "h": 8
+   },
+   "datasource": {
+    "type": "loki",
+    "uid": "grafanacloud-logs"
+   },
+   "targets": [
+    {
+     "expr": "avg_over_time({service_namespace=\"naip\"} | event=\"run\" | workload=~\"$workload\" | unwrap duration_s | __error__=\"\" [$__range]) by (name)",
+     "queryType": "instant",
+     "legendFormat": "{{name}}",
+     "refId": "A",
+     "datasource": {
+      "type": "loki",
+      "uid": "grafanacloud-logs"
+     }
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "s",
+     "decimals": 1,
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "blue",
+        "value": null
+       }
+      ]
+     },
+     "color": {
+      "mode": "thresholds"
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "values": false
+    },
+    "orientation": "horizontal",
+    "displayMode": "basic",
+    "showUnfilled": true,
+    "valueMode": "color",
+    "namePlacement": "left"
+   }
+  },
+  {
+   "type": "timeseries",
+   "title": "Job duration (max per interval)",
+   "id": 15,
+   "gridPos": {
+    "x": 0,
+    "y": 23,
+    "w": 24,
+    "h": 8
+   },
+   "datasource": {
+    "type": "loki",
+    "uid": "grafanacloud-logs"
+   },
+   "targets": [
+    {
+     "expr": "max_over_time({service_namespace=\"naip\"} | event=\"run\" | workload=~\"$workload\" | unwrap duration_s | __error__=\"\" [$__auto]) by (name)",
+     "queryType": "range",
+     "legendFormat": "{{name}}",
+     "refId": "A",
+     "datasource": {
+      "type": "loki",
+      "uid": "grafanacloud-logs"
+     }
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "s"
+    },
+    "overrides": []
+   },
+   "options": {
+    "legend": {
+     "displayMode": "table",
+     "placement": "right",
+     "calcs": [
+      "sum"
+     ]
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   }
+  },
+  {
+   "type": "row",
+   "title": "LLM calls",
+   "id": 16,
+   "collapsed": false,
+   "gridPos": {
+    "x": 0,
+    "y": 31,
+    "w": 24,
+    "h": 1
+   },
+   "panels": []
+  },
+  {
+   "type": "timeseries",
+   "title": "LLM latency p95 by purpose",
+   "id": 17,
+   "gridPos": {
+    "x": 0,
+    "y": 32,
+    "w": 12,
+    "h": 8
+   },
+   "datasource": {
+    "type": "loki",
+    "uid": "grafanacloud-logs"
+   },
+   "targets": [
+    {
+     "expr": "quantile_over_time(0.95, {service_namespace=\"naip\"} | event=\"llm\" | workload=~\"$workload\" | unwrap duration_s | __error__=\"\" [$__auto]) by (purpose)",
+     "queryType": "range",
+     "legendFormat": "{{purpose}}",
+     "refId": "A",
+     "datasource": {
+      "type": "loki",
+      "uid": "grafanacloud-logs"
+     }
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "s"
+    },
+    "overrides": []
+   },
+   "options": {
+    "legend": {
+     "displayMode": "table",
+     "placement": "right",
+     "calcs": [
+      "sum"
+     ]
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   }
+  },
+  {
+   "type": "bargauge",
+   "title": "LLM calls by model",
+   "id": 18,
+   "gridPos": {
+    "x": 12,
+    "y": 32,
+    "w": 12,
+    "h": 8
+   },
+   "datasource": {
+    "type": "loki",
+    "uid": "grafanacloud-logs"
+   },
+   "targets": [
+    {
+     "expr": "sum by (model) (count_over_time({service_namespace=\"naip\"} | event=\"llm\" | workload=~\"$workload\" [$__range]))",
+     "queryType": "instant",
+     "legendFormat": "{{model}}",
+     "refId": "A",
+     "datasource": {
+      "type": "loki",
+      "uid": "grafanacloud-logs"
+     }
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short",
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "blue",
+        "value": null
+       }
+      ]
+     },
+     "color": {
+      "mode": "thresholds"
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "values": false
+    },
+    "orientation": "horizontal",
+    "displayMode": "basic",
+    "showUnfilled": true,
+    "valueMode": "color",
+    "namePlacement": "left"
+   }
+  },
+  {
+   "type": "table",
+   "title": "Recent LLM calls",
+   "id": 19,
+   "gridPos": {
+    "x": 0,
+    "y": 40,
+    "w": 24,
+    "h": 9
+   },
+   "datasource": {
+    "type": "loki",
+    "uid": "grafanacloud-logs"
+   },
+   "targets": [
+    {
+     "expr": "{service_namespace=\"naip\"} | event=\"llm\" | workload=~\"$workload\"",
+     "queryType": "range",
+     "maxLines": 200,
+     "refId": "A",
+     "datasource": {
+      "type": "loki",
+      "uid": "grafanacloud-logs"
+     }
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {},
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "trace_id"
+      },
+      "properties": [
+       {
+        "id": "links",
+        "value": [
+         {
+          "title": "Open trace in Langfuse",
+          "url": "https://us.cloud.langfuse.com/project/cmxhsrohv0236ad0e8qdstu9m/traces/${__value.raw}",
+          "targetBlank": true
+         }
+        ]
+       },
+       {
+        "id": "displayName",
+        "value": "trace (Langfuse)"
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "showHeader": true,
+    "sortBy": [
+     {
+      "displayName": "Time",
+      "desc": true
+     }
+    ]
+   },
+   "transformations": [
+    {
+     "id": "extractFields",
+     "options": {
+      "source": "labels",
+      "replace": false,
+      "keepTime": true
+     }
+    },
+    {
+     "id": "filterFieldsByName",
+     "options": {
+      "include": {
+       "names": [
+        "Time",
+        "component",
+        "purpose",
+        "model",
+        "status",
+        "duration_s",
+        "tokens_in",
+        "tokens_out",
+        "cost_usd",
+        "trace_id"
+       ]
+      }
+     }
+    },
+    {
+     "id": "organize",
+     "options": {
+      "indexByName": {
+       "Time": 0,
+       "component": 1,
+       "purpose": 2,
+       "model": 3,
+       "status": 4,
+       "duration_s": 5,
+       "tokens_in": 6,
+       "tokens_out": 7,
+       "cost_usd": 8,
+       "trace_id": 9
+      }
+     }
+    }
+   ]
+  },
+  {
+   "type": "row",
+   "title": "Requests (services only)",
+   "id": 20,
+   "collapsed": false,
+   "gridPos": {
+    "x": 0,
+    "y": 49,
+    "w": 24,
+    "h": 1
+   },
+   "panels": []
+  },
+  {
+   "type": "bargauge",
+   "title": "Requests by route",
+   "id": 21,
+   "gridPos": {
+    "x": 0,
+    "y": 50,
+    "w": 8,
+    "h": 8
+   },
+   "datasource": {
+    "type": "loki",
+    "uid": "grafanacloud-logs"
+   },
+   "targets": [
+    {
+     "expr": "sum by (route) (count_over_time({service_namespace=\"naip\"} | event=\"http\" | workload=~\"$workload\" [$__range]))",
+     "queryType": "instant",
+     "legendFormat": "{{route}}",
+     "refId": "A",
+     "datasource": {
+      "type": "loki",
+      "uid": "grafanacloud-logs"
+     }
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short",
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "blue",
+        "value": null
+       }
+      ]
+     },
+     "color": {
+      "mode": "thresholds"
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "values": false
+    },
+    "orientation": "horizontal",
+    "displayMode": "basic",
+    "showUnfilled": true,
+    "valueMode": "color",
+    "namePlacement": "left"
+   }
+  },
+  {
+   "type": "bargauge",
+   "title": "p95 latency by route",
+   "id": 22,
+   "gridPos": {
+    "x": 8,
+    "y": 50,
+    "w": 8,
+    "h": 8
+   },
+   "datasource": {
+    "type": "loki",
+    "uid": "grafanacloud-logs"
+   },
+   "targets": [
+    {
+     "expr": "quantile_over_time(0.95, {service_namespace=\"naip\"} | event=\"http\" | workload=~\"$workload\" | unwrap duration_s | __error__=\"\" [$__range]) by (route)",
+     "queryType": "instant",
+     "legendFormat": "{{route}}",
+     "refId": "A",
+     "datasource": {
+      "type": "loki",
+      "uid": "grafanacloud-logs"
+     }
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "s",
+     "decimals": 2,
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "green",
+        "value": null
+       },
+       {
+        "color": "orange",
+        "value": 2
+       },
+       {
+        "color": "red",
+        "value": 5
+       }
+      ]
+     },
+     "color": {
+      "mode": "thresholds"
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "values": false
+    },
+    "orientation": "horizontal",
+    "displayMode": "basic",
+    "showUnfilled": true,
+    "valueMode": "color",
+    "namePlacement": "left"
+   }
+  },
+  {
+   "type": "bargauge",
+   "title": "Errors by route and status",
+   "id": 23,
+   "gridPos": {
+    "x": 16,
+    "y": 50,
+    "w": 8,
+    "h": 8
+   },
+   "datasource": {
+    "type": "loki",
+    "uid": "grafanacloud-logs"
+   },
+   "targets": [
+    {
+     "expr": "sum by (route, status_code) (count_over_time({service_namespace=\"naip\"} | event=\"http\" | workload=~\"$workload\" | status_code >= 400 [$__range]))",
+     "queryType": "instant",
+     "legendFormat": "{{route}} {{status_code}}",
+     "refId": "A",
+     "datasource": {
+      "type": "loki",
+      "uid": "grafanacloud-logs"
+     }
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short",
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "green",
+        "value": null
+       },
+       {
+        "color": "red",
+        "value": 1
+       }
+      ]
+     },
+     "color": {
+      "mode": "thresholds"
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "values": false
+    },
+    "orientation": "horizontal",
+    "displayMode": "basic",
+    "showUnfilled": true,
+    "valueMode": "color",
+    "namePlacement": "left"
+   }
+  },
+  {
+   "type": "row",
+   "title": "Recent runs and errors",
+   "id": 24,
+   "collapsed": false,
+   "gridPos": {
+    "x": 0,
+    "y": 58,
+    "w": 24,
+    "h": 1
+   },
+   "panels": []
+  },
+  {
+   "type": "table",
+   "title": "Recent job runs",
+   "id": 25,
+   "gridPos": {
+    "x": 0,
+    "y": 59,
+    "w": 12,
+    "h": 10
+   },
+   "datasource": {
+    "type": "loki",
+    "uid": "grafanacloud-logs"
+   },
+   "targets": [
+    {
+     "expr": "{service_namespace=\"naip\"} | event=\"run\" | workload=~\"$workload\"",
+     "queryType": "range",
+     "maxLines": 200,
+     "refId": "A",
+     "datasource": {
+      "type": "loki",
+      "uid": "grafanacloud-logs"
+     }
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {},
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "trace_id"
+      },
+      "properties": [
+       {
+        "id": "links",
+        "value": [
+         {
+          "title": "Open trace in Langfuse",
+          "url": "https://us.cloud.langfuse.com/project/cmxhsrohv0236ad0e8qdstu9m/traces/${__value.raw}",
+          "targetBlank": true
+         }
+        ]
+       },
+       {
+        "id": "displayName",
+        "value": "trace (Langfuse)"
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "showHeader": true,
+    "sortBy": [
+     {
+      "displayName": "Time",
+      "desc": true
+     }
+    ]
+   },
+   "transformations": [
+    {
+     "id": "extractFields",
+     "options": {
+      "source": "labels",
+      "replace": false,
+      "keepTime": true
+     }
+    },
+    {
+     "id": "filterFieldsByName",
+     "options": {
+      "include": {
+       "names": [
+        "Time",
+        "component",
+        "name",
+        "status",
+        "error_type",
+        "duration_s",
+        "trace_id"
+       ]
+      }
+     }
+    },
+    {
+     "id": "organize",
+     "options": {
+      "indexByName": {
+       "Time": 0,
+       "component": 1,
+       "name": 2,
+       "status": 3,
+       "error_type": 4,
+       "duration_s": 5,
+       "trace_id": 6
+      }
+     }
+    }
+   ]
+  },
+  {
+   "type": "table",
+   "title": "Recent errors",
+   "id": 26,
+   "gridPos": {
+    "x": 12,
+    "y": 59,
+    "w": 12,
+    "h": 10
+   },
+   "datasource": {
+    "type": "loki",
+    "uid": "grafanacloud-logs"
+   },
+   "targets": [
+    {
+     "expr": "{service_namespace=\"naip\"} | workload=~\"$workload\" | status=\"error\"",
+     "queryType": "range",
+     "maxLines": 200,
+     "refId": "A",
+     "datasource": {
+      "type": "loki",
+      "uid": "grafanacloud-logs"
+     }
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {},
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "trace_id"
+      },
+      "properties": [
+       {
+        "id": "links",
+        "value": [
+         {
+          "title": "Open trace in Langfuse",
+          "url": "https://us.cloud.langfuse.com/project/cmxhsrohv0236ad0e8qdstu9m/traces/${__value.raw}",
+          "targetBlank": true
+         }
+        ]
+       },
+       {
+        "id": "displayName",
+        "value": "trace (Langfuse)"
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "showHeader": true,
+    "sortBy": [
+     {
+      "displayName": "Time",
+      "desc": true
+     }
+    ]
+   },
+   "transformations": [
+    {
+     "id": "extractFields",
+     "options": {
+      "source": "labels",
+      "replace": false,
+      "keepTime": true
+     }
+    },
+    {
+     "id": "filterFieldsByName",
+     "options": {
+      "include": {
+       "names": [
+        "Time",
+        "component",
+        "event",
+        "name",
+        "error_type",
+        "status_code",
+        "route",
+        "trace_id"
+       ]
+      }
+     }
+    },
+    {
+     "id": "organize",
+     "options": {
+      "indexByName": {
+       "Time": 0,
+       "component": 1,
+       "event": 2,
+       "name": 3,
+       "error_type": 4,
+       "status_code": 5,
+       "route": 6,
+       "trace_id": 7
+      }
+     }
+    }
+   ]
+  }
+ ],
+ "links": [
+  {
+   "title": "Overview",
+   "type": "link",
+   "url": "/d/naip-overview/naip3a-overview",
+   "keepTime": true
+  }
+ ]
+}

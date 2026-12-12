@@ -59,3 +59,12 @@ uv sync && uv run ruff check . && uv run pytest
 macOS + iCloud Drive: iCloud marks files in `.venv` as hidden and Python 3.13 skips hidden `.pth` files, so the
 editable install isn't importable. Fix with `chflags nohidden .venv/lib/python*/site-packages/*.pth`, or keep the
 environment outside iCloud (`UV_PROJECT_ENVIRONMENT=~/.venvs/naip-platform`).
+
+## Dashboards
+
+`dashboards/build.py` builds the Grafana Cloud dashboards from naip-obs events (dashboards as code):
+**naip: overview** (all workloads: uptime, cost, runs, failures, latency) and **naip: workload detail**
+(one workload: cost by model and purpose, jobs, LLM calls, routes, recent runs and errors, with links to
+the trace in Langfuse). `python dashboards/build.py --apply` uploads them (needs `GRAFANA_URL` and
+`GRAFANA_SA_TOKEN`). `.github/workflows/uptime.yml` checks each workload's endpoint every 15 minutes and
+sends the result as an `uptime` event.
