@@ -51,9 +51,11 @@ class Ledger:
         self._lock = threading.Lock()
 
     def record(self, model: str, usage: Any, *, app: str | None = None, feature: str | None = None,
-               user: str | None = None, run_id: str | None = None, **extra: Any) -> Entry:
+               user: str | None = None, run_id: str | None = None, cost_usd: float | None = None,
+               **extra: Any) -> Entry:
         u = normalize_usage(usage)
-        e = Entry(datetime.now(UTC).isoformat(), model, compute_cost(model, u), u.input_tokens, u.output_tokens,
+        cost = float(cost_usd) if cost_usd is not None else compute_cost(model, u)
+        e = Entry(datetime.now(UTC).isoformat(), model, cost, u.input_tokens, u.output_tokens,
                   u.cache_read_tokens, u.cache_write_5m_tokens + u.cache_write_1h_tokens, app or self.app, feature,
                   user, run_id, extra)
         with self._lock:

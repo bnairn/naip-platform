@@ -1,5 +1,8 @@
 # naip-cost changelog
 
+## 0.2.0 (2026-12-11)
+- `Ledger.record(..., cost_usd=None)`: record a provider-reported charge instead of the price-table cost.
+
 ## 0.1.0 (2026-12-11)
 - One dated price table (`PRICES_AS_OF = 2026-11-03`) for current Claude models and OpenAI embeddings, with
   cache-read, 5-minute and 1-hour cache-write rates.

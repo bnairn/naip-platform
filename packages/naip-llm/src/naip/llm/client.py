@@ -1,0 +1,161 @@
+"""LLM: the one way apps call a model.
+
+    llm = LLM.from_env()                       # NAIP_LLM_BACKEND / NAIP_LLM_MODEL / NAIP_LLM_FALLBACK_MODELS ...
+    r = llm.call("summarise", prompt="...", max_tokens=2000)
+    r = llm.call("extract", messages=[...], output=MyModel)   # r.parsed is a validated MyModel
+
+Every attempt is an LLM span (naip-obs): tokens, cost, latency, errors. Policy:
+- retryable failures (rate limit, overload, network, after the SDK's own retries) -> next fallback model
+- refusal -> next fallback model; Refused if the whole chain declines
+- max_tokens -> TruncatedResponse immediately (a cut-off answer is never returned or parsed)
+- structured output that fails validation -> one retry on the same model, then InvalidOutput
+- budget guard (naip-cost) is checked before the call; spend is recorded in the ledger after
+"""
+
+from __future__ import annotations
+
+import logging
+import os
+from collections.abc import Sequence
+from dataclasses import dataclass, field
+from typing import Any
+
+from pydantic import BaseModel
+
+from naip import obs
+from naip.llm.backends import STOP_REFUSED, STOP_TRUNCATED, AnthropicBackend, OpenAIBackend, Raw
+from naip.llm.errors import InvalidOutput, ModelUnavailable, Refused, TruncatedResponse
+
+_log = logging.getLogger("naip.llm")
+_RETRYABLE_NAMES = {"APIConnectionError", "APITimeoutError"}
+
+
+def is_retryable(exc: BaseException) -> bool:
+    """SDK-agnostic: works for anthropic and openai exceptions (both carry status_code)."""
+    status = getattr(exc, "status_code", None)
+    if isinstance(status, int):
+        return status in (408, 409, 429) or status >= 500
+    return type(exc).__name__ in _RETRYABLE_NAMES
+
+
+@dataclass
+class Result:
+    text: str
+    parsed: Any
+    model: str
+    stop_reason: str | None
+    usage: Any
+    cost_usd: float | None
+    purpose: str
+    tried: list[str] = field(default_factory=list)   # models attempted, in order
+    response: Any = None                              # the provider's raw response
+
+
+class LLM:
+    def __init__(self, backend: Any, model: str, *, fallback_models: Sequence[str] = (), app: str | None = None,
+                 ledger: Any = None, budget: Any = None, effort: str | None = None,
+                 default_max_tokens: int = 16000) -> None:
+        self.backend, self.model, self.fallback_models = backend, model, list(fallback_models)
+        self.app, self.ledger, self.budget, self.effort = app, ledger, budget, effort
+        self.default_max_tokens = default_max_tokens
+
+    @classmethod
+    def from_env(cls, *, client: Any = None, **overrides: Any) -> LLM:
+        """NAIP_LLM_BACKEND=anthropic|openrouter|openai|ollama (default anthropic), NAIP_LLM_MODEL,
+        NAIP_LLM_FALLBACK_MODELS (comma list), NAIP_LLM_EFFORT, NAIP_LLM_TIMEOUT (s), NAIP_LLM_MAX_RETRIES,
+        NAIP_LLM_BASE_URL (openai/ollama). App name defaults to NAIP_WORKLOAD."""
+        env = os.environ.get
+        name = (overrides.pop("backend", None) or env("NAIP_LLM_BACKEND") or "anthropic").lower()
+        timeout = float(env("NAIP_LLM_TIMEOUT") or 600)
+        retries = int(env("NAIP_LLM_MAX_RETRIES") or 2)
+        if name == "anthropic":
+            backend: Any = AnthropicBackend(client, max_retries=retries, timeout=timeout)
+            default_model = "claude-opus-5-5"
+        elif name in ("openrouter", "openai", "ollama"):
+            base = env("NAIP_LLM_BASE_URL") or ("http://localhost:11434/v1" if name == "ollama" else None)
+            key = "ollama" if name == "ollama" else None
+            backend = OpenAIBackend(client, name=name, base_url=base, api_key=key, max_retries=retries,
+                                    timeout=timeout)
+            default_model = ""
+        else:
+            raise ValueError(f"NAIP_LLM_BACKEND={name!r}: expected anthropic, openrouter, openai or ollama")
+        model = overrides.pop("model", None) or env("NAIP_LLM_MODEL") or default_model
+        if not model:
+            raise ValueError(f"NAIP_LLM_MODEL is required for the {name} backend")
+        fallbacks = overrides.pop("fallback_models", None)
+        if fallbacks is None:
+            fallbacks = [m.strip() for m in (env("NAIP_LLM_FALLBACK_MODELS") or "").split(",") if m.strip()]
+        overrides.setdefault("effort", env("NAIP_LLM_EFFORT") or None)
+        overrides.setdefault("app", env("NAIP_WORKLOAD") or None)
+        return cls(backend, model, fallback_models=fallbacks, **overrides)
+
+    # ------------------------------------------------------------------ call
+    def call(self, purpose: str, messages: list | None = None, *, prompt: str | None = None,
+             system: str | list | None = None, model: str | None = None, max_tokens: int | None = None,
+             output: type[BaseModel] | None = None, effort: str | None = None,
+             fallback_models: Sequence[str] | None = None, user: str | None = None, **extra: Any) -> Result:
+        if (messages is None) == (prompt is None):
+            raise ValueError("pass exactly one of messages= or prompt=")
+        if prompt is not None:
+            messages = [{"role": "user", "content": prompt}]
+        if self.budget is not None:
+            self.budget.check()       # raises naip.cost.BudgetExceeded at the hard cap
+        chain = [model or self.model] + list(self.fallback_models if fallback_models is None else fallback_models)
+        req = {"system": system, "messages": messages, "max_tokens": max_tokens or self.default_max_tokens,
+               "output": output, "effort": effort or self.effort, **extra}
+        tried: list[str] = []
+        last_exc: BaseException | None = None
+        for i, m in enumerate(chain):
+            tried.append(m)
+            try:
+                raw = self._attempt(purpose, m, req, user)
+            except Refused as e:
+                last_exc = e
+                continue
+            except TruncatedResponse:
+                raise
+            except InvalidOutput:
+                raise
+            except Exception as e:
+                if not is_retryable(e):
+                    raise
+                last_exc = e
+                continue
+            return Result(raw.text, raw.parsed, raw.model, raw.stop_reason, raw.usage, raw.cost_usd, purpose,
+                          tried, raw.response)
+        if isinstance(last_exc, Refused):
+            raise Refused(f"every model declined: {', '.join(tried)}", model=tried[-1], purpose=purpose)
+        raise ModelUnavailable(f"no model available ({', '.join(tried)}): {type(last_exc).__name__}",
+                               model=tried[-1], purpose=purpose) from last_exc
+
+    def _attempt(self, purpose: str, model: str, req: dict, user: str | None) -> Raw:
+        """One model: one call, plus one retry if structured output fails validation."""
+        for attempt in (1, 2):
+            try:
+                with obs.llm(model, purpose, backend=getattr(self.backend, "name", None), attempt=attempt) as span:
+                    raw = self.backend.complete(model=model, **req)
+                    span.record_usage(raw.usage, raw.model, cost_usd=raw.cost_usd)
+                    self._record_spend(raw, purpose, user)
+                    if raw.stop == STOP_TRUNCATED:
+                        raise TruncatedResponse(f"{model} hit max_tokens={req['max_tokens']} for {purpose!r}",
+                                                model=model, purpose=purpose)
+                    if raw.stop == STOP_REFUSED:
+                        raise Refused(f"{model} declined {purpose!r}", model=model, purpose=purpose)
+                    if req.get("output") is not None and raw.parsed is None:
+                        raise InvalidOutput(f"{model} returned no parsed output for {purpose!r}",
+                                            model=model, purpose=purpose)
+                    return raw
+            except (InvalidOutput, ValueError) as e:   # pydantic ValidationError and JSON errors are ValueErrors
+                if attempt == 2:
+                    raise InvalidOutput(f"{model}: structured output invalid twice for {purpose!r}: "
+                                        f"{type(e).__name__}", model=model, purpose=purpose) from e
+        raise AssertionError("unreachable")
+
+    def _record_spend(self, raw: Raw, purpose: str, user: str | None) -> None:
+        if self.ledger is None:
+            return
+        try:
+            self.ledger.record(raw.model, raw.usage, app=self.app, feature=purpose, user=user,
+                               run_id=obs.current_trace_id(), cost_usd=raw.cost_usd)
+        except Exception:  # noqa: BLE001 - spend accounting must never break the call
+            _log.warning("naip-llm: ledger.record failed", exc_info=True)

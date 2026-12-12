@@ -237,8 +237,8 @@ def workload() -> dict:
         ("Tokens in", f'sum(sum_over_time({unwrap("llm", "tokens_in")} [$__range]))', "short", None, BLUE),
         ("Tokens out", f'sum(sum_over_time({unwrap("llm", "tokens_out")} [$__range]))', "short", None, BLUE),
         ("Job runs", f'sum(count_over_time({ev("run")} [$__range]))', "short", None, BLUE),
-        ("Failed runs", f'sum(count_over_time({ev("run", "| status=" + chr(34) + "error" + chr(34))} [$__range])) '
-                        "or vector(0)", "short", None, GREEN_RED),
+        ("Failed runs", (f'sum(count_over_time({ev("run", "| status=" + chr(34) + "error" + chr(34))} [$__range])) '
+                         "or vector(0)"), "short", None, GREEN_RED),
     ]:
         b.add("stat", title, [instant(expr)], 4, 4, unit=unit, decimals=dec, options=STAT, thresholds=thr)
 

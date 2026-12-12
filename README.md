@@ -68,3 +68,33 @@ environment outside iCloud (`UV_PROJECT_ENVIRONMENT=~/.venvs/naip-platform`).
 the trace in Langfuse). `python dashboards/build.py --apply` uploads them (needs `GRAFANA_URL` and
 `GRAFANA_SA_TOKEN`). `.github/workflows/uptime.yml` checks each workload's endpoint every 15 minutes and
 sends the result as an `uptime` event.
+
+## naip-llm: one way to call a model
+
+```python
+from naip.llm import LLM
+llm = LLM.from_env()                                    # backend/model/fallbacks/effort from env
+r = llm.call("summarise", prompt="...", max_tokens=2000)
+r = llm.call("extract", messages=[...], output=MyPydanticModel)   # r.parsed is validated
+```
+
+| Env | Meaning |
+|---|---|
+| `NAIP_LLM_BACKEND` | `anthropic` (default, direct) · `openrouter` · `openai` · `ollama` |
+| `NAIP_LLM_MODEL` | default model (`claude-opus-5-5` on anthropic; required otherwise) |
+| `NAIP_LLM_FALLBACK_MODELS` | comma list, tried in order on overload/rate limit/network errors and refusals |
+| `NAIP_LLM_EFFORT` | default effort (`low`…`max`) |
+| `NAIP_LLM_TIMEOUT`, `NAIP_LLM_MAX_RETRIES` | SDK timeout (s) and retries before falling back |
+| `ANTHROPIC_API_KEY` / `OPENROUTER_API_KEY` | provider credentials |
+
+Policy: work apps call Anthropic directly; personal apps and non-Anthropic models use OpenRouter with a
+per-app key that has its own spending limit. Errors: `TruncatedResponse`, `Refused`, `InvalidOutput`,
+`ModelUnavailable` (all `LLMError`); `naip.cost.BudgetExceeded` when a budget guard is set.
+
+Install in an app (pin all three tags):
+
+```
+naip-obs  @ https://github.com/bnairn/naip-platform/archive/refs/tags/naip-obs-v0.4.0.tar.gz#subdirectory=packages/naip-obs
+naip-cost @ https://github.com/bnairn/naip-platform/archive/refs/tags/naip-cost-v0.2.0.tar.gz#subdirectory=packages/naip-cost
+naip-llm  @ https://github.com/bnairn/naip-platform/archive/refs/tags/naip-llm-v0.1.0.tar.gz#subdirectory=packages/naip-llm
+```

@@ -1,5 +1,9 @@
 # naip-obs changelog
 
+## 0.4.0 (2026-12-11)
+- `LLMCall.record_usage(usage, model, cost_usd=None)`: a provider-reported charge (e.g. OpenRouter's
+  `usage.cost`) overrides the price table on the span and in the `llm` event.
+
 ## 0.3.0 (2026-12-11)
 - Health and cost events: one OTLP log record per run, LLM call, tool call and HTTP request
   (`naip.obs.events`, `record_request`). Numbers only: names, status, duration, model, tokens,

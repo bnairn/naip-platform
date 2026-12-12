@@ -135,8 +135,10 @@ class LLMCall(_Span):
         self.model = model
         self.usage: dict[str, Any] = {}
 
-    def record_usage(self, usage: Any, model: str | None = None) -> float | None:
-        """Accepts an Anthropic or OpenAI usage object (or dict). Sets tokens and, with naip-cost, cost."""
+    def record_usage(self, usage: Any, model: str | None = None, cost_usd: float | None = None) -> float | None:
+        """Accepts an Anthropic or OpenAI usage object (or dict). Sets tokens and, with naip-cost, cost.
+
+        `cost_usd` is a provider-reported charge (e.g. OpenRouter's usage.cost); it wins over the price table."""
         from naip.obs import pricing
 
         model = model or self.model
@@ -154,6 +156,8 @@ class LLMCall(_Span):
                 return 0
             inp, out = get("input_tokens", "prompt_tokens"), get("output_tokens", "completion_tokens")
             read, write, cost = get("cache_read_input_tokens"), get("cache_creation_input_tokens"), None
+        if cost_usd is not None:
+            cost = float(cost_usd)
         s = self.span
         s.set_attribute("gen_ai.response.model", model)
         s.set_attribute("gen_ai.usage.input_tokens", inp)

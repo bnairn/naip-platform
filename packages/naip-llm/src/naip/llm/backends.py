@@ -1,0 +1,105 @@
+"""Provider backends. Each turns one request into a `Raw` answer; the LLM class does policy (fallback, guardrails)."""
+
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass, field
+from typing import Any
+
+from pydantic import BaseModel
+
+STOP_OK, STOP_TRUNCATED, STOP_REFUSED = "ok", "truncated", "refused"
+
+
+@dataclass
+class Raw:
+    text: str
+    parsed: Any
+    stop: str              # ok | truncated | refused
+    stop_reason: str | None
+    usage: Any
+    model: str
+    cost_usd: float | None = None   # provider-reported charge, when the provider gives one
+    response: Any = None
+    extra: dict = field(default_factory=dict)
+
+
+class AnthropicBackend:
+    """Direct to Anthropic via the official SDK (SDK retries + timeouts apply first)."""
+
+    name = "anthropic"
+
+    def __init__(self, client: Any = None, *, max_retries: int = 2, timeout: float = 600.0) -> None:
+        if client is None:
+            import anthropic
+            client = anthropic.Anthropic(max_retries=max_retries, timeout=timeout)
+        self.client = client
+
+    def complete(self, *, model: str, system: str | list | None, messages: list, max_tokens: int,
+                 output: type[BaseModel] | None, effort: str | None, **extra: Any) -> Raw:
+        kw: dict[str, Any] = {"model": model, "max_tokens": max_tokens, "messages": messages, **extra}
+        if system:
+            kw["system"] = system
+        if effort:
+            kw["output_config"] = {**kw.get("output_config", {}), "effort": effort}
+        if output is not None:
+            resp = self.client.messages.parse(output_format=output, **kw)
+            parsed = getattr(resp, "parsed_output", None)
+        else:
+            resp, parsed = self.client.messages.create(**kw), None
+        text = "".join(b.text for b in resp.content if getattr(b, "type", None) == "text")
+        reason = resp.stop_reason
+        stop = STOP_TRUNCATED if reason == "max_tokens" else STOP_REFUSED if reason == "refusal" else STOP_OK
+        return Raw(text, parsed, stop, reason, resp.usage, getattr(resp, "model", None) or model, response=resp)
+
+
+def _flatten(content: Any) -> Any:
+    """Anthropic-style text blocks -> plain string for chat-completions providers."""
+    if isinstance(content, list) and all(isinstance(b, dict) and b.get("type") == "text" for b in content):
+        return "\n".join(b["text"] for b in content)
+    return content
+
+
+class OpenAIBackend:
+    """Any OpenAI-compatible API: OpenRouter (default base URL), OpenAI, Ollama."""
+
+    def __init__(self, client: Any = None, *, name: str = "openrouter", base_url: str | None = None,
+                 api_key: str | None = None, max_retries: int = 2, timeout: float = 600.0) -> None:
+        self.name = name
+        if client is None:
+            import openai
+            if name == "openrouter":
+                base_url = base_url or os.environ.get("OPENROUTER_BASE_URL", "https://openrouter.ai/api/v1")
+                api_key = api_key or os.environ.get("OPENROUTER_API_KEY")
+            client = openai.OpenAI(base_url=base_url, api_key=api_key, max_retries=max_retries, timeout=timeout)
+        self.client = client
+
+    def complete(self, *, model: str, system: str | list | None, messages: list, max_tokens: int,
+                 output: type[BaseModel] | None, effort: str | None, **extra: Any) -> Raw:
+        msgs = ([{"role": "system", "content": _flatten(system)}] if system else []) + [
+            {**m, "content": _flatten(m.get("content"))} for m in messages]
+        kw: dict[str, Any] = {"model": model, "messages": msgs, "max_tokens": max_tokens, **extra}
+        body = dict(kw.pop("extra_body", {}) or {})
+        if self.name == "openrouter":
+            body.setdefault("usage", {"include": True})          # provider-reported cost per call
+            if effort:
+                body.setdefault("reasoning", {"effort": effort})
+        if output is not None:
+            kw["response_format"] = {"type": "json_schema", "json_schema": {
+                "name": output.__name__, "schema": output.model_json_schema()}}
+        if body:
+            kw["extra_body"] = body
+        resp = self.client.chat.completions.create(**kw)
+        choice = resp.choices[0]
+        text = choice.message.content or ""
+        reason = choice.finish_reason
+        stop = STOP_TRUNCATED if reason == "length" else STOP_REFUSED if reason == "content_filter" else STOP_OK
+        if getattr(choice.message, "refusal", None):
+            stop = STOP_REFUSED
+        usage = resp.usage
+        cost = getattr(usage, "cost", None)
+        if cost is None:
+            cost = (getattr(usage, "model_extra", None) or {}).get("cost")
+        parsed = output.model_validate_json(text) if (output is not None and stop == STOP_OK) else None
+        return Raw(text, parsed, stop, reason, usage, getattr(resp, "model", None) or model,
+                   cost_usd=float(cost) if cost is not None else None, response=resp)

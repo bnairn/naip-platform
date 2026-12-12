@@ -1,0 +1,22 @@
+[project]
+name = "naip-llm"
+version = "0.1.0"
+description = "One way for every Nairn AI Projects app to call a model: Anthropic or OpenRouter/OpenAI by config, with tracing, cost, retries, fallback models, truncation/refusal/invalid-output guardrails and budgets"
+requires-python = ">=3.11"
+dependencies = [
+    "naip-obs>=0.4.0",
+    "naip-cost>=0.2.0",
+    "anthropic>=2.14",
+    "pydantic>=2.7",
+]
+
+[project.optional-dependencies]
+# OpenRouter / OpenAI / Ollama backends
+openai = ["openai>=2.0"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/naip"]
