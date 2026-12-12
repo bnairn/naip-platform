@@ -6,4 +6,4 @@ from naip.llm.errors import InvalidOutput, LLMError, ModelUnavailable, Refused, 
 
 __all__ = ["LLM", "AnthropicBackend", "InvalidOutput", "LLMError", "ModelUnavailable", "OpenAIBackend", "Raw",
            "Refused", "Result", "TruncatedResponse", "is_retryable"]
-__version__ = "0.1.0"
+__version__ = "0.1.1"

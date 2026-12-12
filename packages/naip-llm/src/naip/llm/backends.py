@@ -24,16 +24,26 @@ class Raw:
     extra: dict = field(default_factory=dict)
 
 
+# Models that accept Anthropic's server-side refusal fallback (`fallbacks: "default"`).
+SERVER_FALLBACK_MODELS = {"claude-opus-5-5", "claude-opus-5", "claude-sonnet-5-5", "claude-fable-5-1",
+                          "claude-fable-5-2"}
+SERVER_FALLBACK_BETA = "server-side-fallback-2026-07-01"
+
+
 class AnthropicBackend:
-    """Direct to Anthropic via the official SDK (SDK retries + timeouts apply first)."""
+    """Direct to Anthropic via the official SDK (SDK retries + timeouts apply first).
+
+    With `server_fallback` (default on), requests to models in SERVER_FALLBACK_MODELS go through the beta
+    endpoint with `fallbacks="default"`: a policy decline is re-run on a fallback model inside the same call."""
 
     name = "anthropic"
 
-    def __init__(self, client: Any = None, *, max_retries: int = 2, timeout: float = 600.0) -> None:
+    def __init__(self, client: Any = None, *, max_retries: int = 2, timeout: float = 600.0,
+                 server_fallback: bool = True) -> None:
         if client is None:
             import anthropic
             client = anthropic.Anthropic(max_retries=max_retries, timeout=timeout)
-        self.client = client
+        self.client, self.server_fallback = client, server_fallback
 
     def complete(self, *, model: str, system: str | list | None, messages: list, max_tokens: int,
                  output: type[BaseModel] | None, effort: str | None, **extra: Any) -> Raw:
@@ -42,11 +52,17 @@ class AnthropicBackend:
             kw["system"] = system
         if effort:
             kw["output_config"] = {**kw.get("output_config", {}), "effort": effort}
+        beta = "betas" in kw or "fallbacks" in kw
+        if self.server_fallback and model in SERVER_FALLBACK_MODELS and "fallbacks" not in kw:
+            kw["betas"] = [*kw.get("betas", []), SERVER_FALLBACK_BETA]
+            kw["fallbacks"] = "default"
+            beta = True
+        api = self.client.beta.messages if beta else self.client.messages
         if output is not None:
-            resp = self.client.messages.parse(output_format=output, **kw)
+            resp = api.parse(output_format=output, **kw)
             parsed = getattr(resp, "parsed_output", None)
         else:
-            resp, parsed = self.client.messages.create(**kw), None
+            resp, parsed = api.create(**kw), None
         text = "".join(b.text for b in resp.content if getattr(b, "type", None) == "text")
         reason = resp.stop_reason
         stop = STOP_TRUNCATED if reason == "max_tokens" else STOP_REFUSED if reason == "refusal" else STOP_OK

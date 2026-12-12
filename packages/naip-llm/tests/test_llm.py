@@ -42,6 +42,10 @@ class FakeAnthropic:
     def __init__(self, script):
         self.script, self.calls = list(script), []
         self.messages = NS(create=self._call, parse=self._call)
+        self.beta = NS(messages=NS(create=self._beta, parse=self._beta))
+
+    def _beta(self, **kw):
+        return self._call(_beta=True, **kw)
 
     def _call(self, **kw):
         self.calls.append(kw)
@@ -51,9 +55,18 @@ class FakeAnthropic:
         return item
 
 
-def make(script, **kw):
+def make(script, server_fallback=False, **kw):
     fake = FakeAnthropic(script)
-    return LLM(AnthropicBackend(fake), "claude-opus-5-5", **kw), fake
+    return LLM(AnthropicBackend(fake, server_fallback=server_fallback), "claude-opus-5-5", **kw), fake
+
+
+def test_server_side_refusal_fallback_on_supported_models():
+    llm, fake = make([amsg(), amsg(model="claude-haiku-5-5")], server_fallback=True)
+    llm.call("x", prompt="p")
+    c = fake.calls[0]
+    assert c["_beta"] and c["fallbacks"] == "default" and c["betas"] == ["server-side-fallback-2026-07-01"]
+    llm.call("x", prompt="p", model="claude-haiku-5-5")      # unsupported model: plain endpoint
+    assert "_beta" not in fake.calls[1] and "fallbacks" not in fake.calls[1]
 
 
 def test_plain_call_returns_text_and_cost():

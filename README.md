@@ -96,5 +96,5 @@ Install in an app (pin all three tags):
 ```
 naip-obs  @ https://github.com/bnairn/naip-platform/archive/refs/tags/naip-obs-v0.4.0.tar.gz#subdirectory=packages/naip-obs
 naip-cost @ https://github.com/bnairn/naip-platform/archive/refs/tags/naip-cost-v0.2.0.tar.gz#subdirectory=packages/naip-cost
-naip-llm  @ https://github.com/bnairn/naip-platform/archive/refs/tags/naip-llm-v0.1.0.tar.gz#subdirectory=packages/naip-llm
+naip-llm  @ https://github.com/bnairn/naip-platform/archive/refs/tags/naip-llm-v0.1.1.tar.gz#subdirectory=packages/naip-llm
 ```
