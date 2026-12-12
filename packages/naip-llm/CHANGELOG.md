@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.0 (2026-12-11)
+- `LLM.stream(...)` -> `Stream`: iterate for text deltas, `.result` when done (usage, cost, model), `.text`
+  to drain. Fallback models apply only before the first token; once text has been sent, errors raise.
+  `raise_on_truncation=False` returns a cut-off stream with `stop_reason="max_tokens"` instead.
+  Anthropic via `messages.stream()`; OpenAI-compatible via `stream=True` + `include_usage` (OpenRouter cost).
+- Tool loops: pass `tools=` (and tool results in `messages`) to `call()` turn by turn; `result.response`
+  is the provider's message and `result.stop_reason` is `tool_use` / `tool_calls`.
+
 ## 0.1.1 (2026-12-11)
 - Anthropic backend turns on server-side refusal fallback (`fallbacks="default"`, beta
   `server-side-fallback-2026-07-01`) for Opus 5.5 / Opus 5 / Sonnet 5.5 / Fable 5.1-5.2 by default

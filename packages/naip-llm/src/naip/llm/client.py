@@ -51,6 +51,24 @@ class Result:
     response: Any = None                              # the provider's raw response
 
 
+class Stream:
+    """Iterate for text deltas. When iteration ends, `.result` holds the Result (text, usage, cost, model)."""
+
+    def __init__(self) -> None:
+        self.result: Result | None = None
+        self._it: Any = iter(())
+
+    def __iter__(self) -> Any:
+        return self._it
+
+    @property
+    def text(self) -> str:
+        """Drain the stream and return the full text."""
+        for _ in self:
+            pass
+        return self.result.text if self.result else ""
+
+
 class LLM:
     def __init__(self, backend: Any, model: str, *, fallback_models: Sequence[str] = (), app: str | None = None,
                  ledger: Any = None, budget: Any = None, effort: str | None = None,
@@ -123,6 +141,74 @@ class LLM:
                 continue
             return Result(raw.text, raw.parsed, raw.model, raw.stop_reason, raw.usage, raw.cost_usd, purpose,
                           tried, raw.response)
+        if isinstance(last_exc, Refused):
+            raise Refused(f"every model declined: {', '.join(tried)}", model=tried[-1], purpose=purpose)
+        raise ModelUnavailable(f"no model available ({', '.join(tried)}): {type(last_exc).__name__}",
+                               model=tried[-1], purpose=purpose) from last_exc
+
+    def stream(self, purpose: str, messages: list | None = None, *, prompt: str | None = None,
+               system: str | list | None = None, model: str | None = None, max_tokens: int | None = None,
+               effort: str | None = None, fallback_models: Sequence[str] | None = None, user: str | None = None,
+               raise_on_truncation: bool = True, **extra: Any) -> Stream:
+        """Streamed text. Fallback models apply only until the first token; after that, errors raise.
+
+            s = llm.stream("chat", messages=history)
+            for delta in s: send(delta)
+            s.result.cost_usd
+        """
+        if (messages is None) == (prompt is None):
+            raise ValueError("pass exactly one of messages= or prompt=")
+        if prompt is not None:
+            messages = [{"role": "user", "content": prompt}]
+        if self.budget is not None:
+            self.budget.check()
+        chain = [model or self.model] + list(self.fallback_models if fallback_models is None else fallback_models)
+        req = {"system": system, "messages": messages, "max_tokens": max_tokens or self.default_max_tokens,
+               "effort": effort or self.effort, **extra}
+        st = Stream()
+        st._it = self._stream_gen(st, purpose, chain, req, user, raise_on_truncation)
+        return st
+
+    def _stream_gen(self, st: Stream, purpose: str, chain: list[str], req: dict, user: str | None,
+                    raise_on_truncation: bool) -> Any:
+        tried: list[str] = []
+        last_exc: BaseException | None = None
+        for m in chain:
+            tried.append(m)
+            started = False
+            try:
+                with obs.llm(m, purpose, backend=getattr(self.backend, "name", None), stream=True) as span:
+                    raw: Raw | None = None
+                    for item in self.backend.stream(model=m, **req):
+                        if isinstance(item, Raw):
+                            raw = item
+                            break
+                        started = True
+                        yield item
+                    if raw is None:
+                        raise ModelUnavailable(f"{m}: stream ended without a final message", model=m, purpose=purpose)
+                    span.record_usage(raw.usage, raw.model, cost_usd=raw.cost_usd)
+                    self._record_spend(raw, purpose, user)
+                    if raw.stop == STOP_REFUSED:
+                        raise Refused(f"{m} declined {purpose!r}", model=m, purpose=purpose)
+                    if raw.stop == STOP_TRUNCATED and raise_on_truncation:
+                        raise TruncatedResponse(f"{m} hit max_tokens={req['max_tokens']} for {purpose!r}",
+                                                model=m, purpose=purpose)
+                    st.result = Result(raw.text, None, raw.model, raw.stop_reason, raw.usage, raw.cost_usd,
+                                       purpose, list(tried), raw.response)
+                    return
+            except Refused as e:
+                if started:
+                    raise
+                last_exc = e
+                continue
+            except TruncatedResponse:
+                raise
+            except Exception as e:
+                if started or not is_retryable(e):
+                    raise
+                last_exc = e
+                continue
         if isinstance(last_exc, Refused):
             raise Refused(f"every model declined: {', '.join(tried)}", model=tried[-1], purpose=purpose)
         raise ModelUnavailable(f"no model available ({', '.join(tried)}): {type(last_exc).__name__}",

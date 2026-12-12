@@ -76,6 +76,8 @@ from naip.llm import LLM
 llm = LLM.from_env()                                    # backend/model/fallbacks/effort from env
 r = llm.call("summarise", prompt="...", max_tokens=2000)
 r = llm.call("extract", messages=[...], output=MyPydanticModel)   # r.parsed is validated
+s = llm.stream("chat", messages=history)                # for delta in s: ...; then s.result
+r = llm.call("agent turn", messages=msgs, tools=TOOLS)  # one tool-loop turn; r.response, r.stop_reason
 ```
 
 | Env | Meaning |
@@ -96,5 +98,5 @@ Install in an app (pin all three tags):
 ```
 naip-obs  @ https://github.com/bnairn/naip-platform/archive/refs/tags/naip-obs-v0.4.0.tar.gz#subdirectory=packages/naip-obs
 naip-cost @ https://github.com/bnairn/naip-platform/archive/refs/tags/naip-cost-v0.2.0.tar.gz#subdirectory=packages/naip-cost
-naip-llm  @ https://github.com/bnairn/naip-platform/archive/refs/tags/naip-llm-v0.1.1.tar.gz#subdirectory=packages/naip-llm
+naip-llm  @ https://github.com/bnairn/naip-platform/archive/refs/tags/naip-llm-v0.2.0.tar.gz#subdirectory=packages/naip-llm
 ```

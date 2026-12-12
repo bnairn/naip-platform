@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -45,8 +46,8 @@ class AnthropicBackend:
             client = anthropic.Anthropic(max_retries=max_retries, timeout=timeout)
         self.client, self.server_fallback = client, server_fallback
 
-    def complete(self, *, model: str, system: str | list | None, messages: list, max_tokens: int,
-                 output: type[BaseModel] | None, effort: str | None, **extra: Any) -> Raw:
+    def _prepare(self, model: str, system: Any, messages: list, max_tokens: int, effort: str | None,
+                 extra: dict) -> tuple[Any, dict]:
         kw: dict[str, Any] = {"model": model, "max_tokens": max_tokens, "messages": messages, **extra}
         if system:
             kw["system"] = system
@@ -57,16 +58,33 @@ class AnthropicBackend:
             kw["betas"] = [*kw.get("betas", []), SERVER_FALLBACK_BETA]
             kw["fallbacks"] = "default"
             beta = True
-        api = self.client.beta.messages if beta else self.client.messages
+        return (self.client.beta.messages if beta else self.client.messages), kw
+
+    @staticmethod
+    def _raw(resp: Any, model: str, parsed: Any = None) -> Raw:
+        text = "".join(b.text for b in resp.content if getattr(b, "type", None) == "text")
+        reason = resp.stop_reason
+        stop = STOP_TRUNCATED if reason == "max_tokens" else STOP_REFUSED if reason == "refusal" else STOP_OK
+        return Raw(text, parsed, stop, reason, resp.usage, getattr(resp, "model", None) or model, response=resp)
+
+    def stream(self, *, model: str, system: str | list | None, messages: list, max_tokens: int,
+               effort: str | None, **extra: Any) -> Iterator[str | Raw]:
+        """Yields text deltas, then one final Raw."""
+        api, kw = self._prepare(model, system, messages, max_tokens, effort, extra)
+        with api.stream(**kw) as s:
+            yield from s.text_stream
+            final = s.get_final_message()
+        yield self._raw(final, model)
+
+    def complete(self, *, model: str, system: str | list | None, messages: list, max_tokens: int,
+                 output: type[BaseModel] | None, effort: str | None, **extra: Any) -> Raw:
+        api, kw = self._prepare(model, system, messages, max_tokens, effort, extra)
         if output is not None:
             resp = api.parse(output_format=output, **kw)
             parsed = getattr(resp, "parsed_output", None)
         else:
             resp, parsed = api.create(**kw), None
-        text = "".join(b.text for b in resp.content if getattr(b, "type", None) == "text")
-        reason = resp.stop_reason
-        stop = STOP_TRUNCATED if reason == "max_tokens" else STOP_REFUSED if reason == "refusal" else STOP_OK
-        return Raw(text, parsed, stop, reason, resp.usage, getattr(resp, "model", None) or model, response=resp)
+        return self._raw(resp, model, parsed)
 
 
 def _flatten(content: Any) -> Any:
@@ -90,8 +108,8 @@ class OpenAIBackend:
             client = openai.OpenAI(base_url=base_url, api_key=api_key, max_retries=max_retries, timeout=timeout)
         self.client = client
 
-    def complete(self, *, model: str, system: str | list | None, messages: list, max_tokens: int,
-                 output: type[BaseModel] | None, effort: str | None, **extra: Any) -> Raw:
+    def _prepare(self, model: str, system: Any, messages: list, max_tokens: int, effort: str | None,
+                 extra: dict) -> dict:
         msgs = ([{"role": "system", "content": _flatten(system)}] if system else []) + [
             {**m, "content": _flatten(m.get("content"))} for m in messages]
         kw: dict[str, Any] = {"model": model, "messages": msgs, "max_tokens": max_tokens, **extra}
@@ -100,22 +118,57 @@ class OpenAIBackend:
             body.setdefault("usage", {"include": True})          # provider-reported cost per call
             if effort:
                 body.setdefault("reasoning", {"effort": effort})
+        if body:
+            kw["extra_body"] = body
+        return kw
+
+    @staticmethod
+    def _stop(reason: str | None, refusal: Any = None) -> str:
+        if refusal or reason == "content_filter":
+            return STOP_REFUSED
+        return STOP_TRUNCATED if reason == "length" else STOP_OK
+
+    @staticmethod
+    def _cost(usage: Any) -> float | None:
+        cost = getattr(usage, "cost", None)
+        if cost is None:
+            cost = (getattr(usage, "model_extra", None) or {}).get("cost")
+        return float(cost) if cost is not None else None
+
+    def stream(self, *, model: str, system: str | list | None, messages: list, max_tokens: int,
+               effort: str | None, **extra: Any) -> Iterator[str | Raw]:
+        """Yields text deltas, then one final Raw (usage from the last chunk via include_usage)."""
+        kw = self._prepare(model, system, messages, max_tokens, effort, extra)
+        kw["stream"] = True
+        kw.setdefault("stream_options", {"include_usage": True})
+        parts: list[str] = []
+        reason, refusal, usage, served = None, None, None, model
+        for chunk in self.client.chat.completions.create(**kw):
+            served = getattr(chunk, "model", None) or served
+            if getattr(chunk, "usage", None) is not None:
+                usage = chunk.usage
+            for ch in getattr(chunk, "choices", None) or []:
+                delta = getattr(ch, "delta", None)
+                if delta is not None:
+                    refusal = refusal or getattr(delta, "refusal", None)
+                    if getattr(delta, "content", None):
+                        parts.append(delta.content)
+                        yield delta.content
+                reason = getattr(ch, "finish_reason", None) or reason
+        yield Raw("".join(parts), None, self._stop(reason, refusal), reason, usage, served,
+                  cost_usd=self._cost(usage))
+
+    def complete(self, *, model: str, system: str | list | None, messages: list, max_tokens: int,
+                 output: type[BaseModel] | None, effort: str | None, **extra: Any) -> Raw:
+        kw = self._prepare(model, system, messages, max_tokens, effort, extra)
         if output is not None:
             kw["response_format"] = {"type": "json_schema", "json_schema": {
                 "name": output.__name__, "schema": output.model_json_schema()}}
-        if body:
-            kw["extra_body"] = body
         resp = self.client.chat.completions.create(**kw)
         choice = resp.choices[0]
         text = choice.message.content or ""
         reason = choice.finish_reason
-        stop = STOP_TRUNCATED if reason == "length" else STOP_REFUSED if reason == "content_filter" else STOP_OK
-        if getattr(choice.message, "refusal", None):
-            stop = STOP_REFUSED
-        usage = resp.usage
-        cost = getattr(usage, "cost", None)
-        if cost is None:
-            cost = (getattr(usage, "model_extra", None) or {}).get("cost")
+        stop = self._stop(reason, getattr(choice.message, "refusal", None))
         parsed = output.model_validate_json(text) if (output is not None and stop == STOP_OK) else None
-        return Raw(text, parsed, stop, reason, usage, getattr(resp, "model", None) or model,
-                   cost_usd=float(cost) if cost is not None else None, response=resp)
+        return Raw(text, parsed, stop, reason, resp.usage, getattr(resp, "model", None) or model,
+                   cost_usd=self._cost(resp.usage), response=resp)

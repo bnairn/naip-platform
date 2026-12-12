@@ -188,3 +188,98 @@ def test_from_env(monkeypatch):
 def test_is_retryable():
     assert is_retryable(Overloaded()) and is_retryable(APIConnectionError())
     assert not is_retryable(BadRequest()) and not is_retryable(KeyError())
+
+
+# ---------------------------------------------------------------- streaming
+class FakeStreamCM:
+    def __init__(self, deltas, final):
+        self.text_stream, self.final = iter(deltas), final
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
+
+    def get_final_message(self):
+        return self.final
+
+
+class FakeAnthropicStream(FakeAnthropic):
+    def __init__(self, script):
+        super().__init__(script)
+        self.messages = NS(create=self._call, parse=self._call, stream=self._stream)
+
+    def _stream(self, **kw):
+        self.calls.append(kw)
+        item = self.script.pop(0)
+        if isinstance(item, BaseException):
+            raise item
+        return item
+
+
+def test_stream_yields_deltas_then_result():
+    fake = FakeAnthropicStream([FakeStreamCM(["Hel", "lo"], amsg("Hello"))])
+    llm = LLM(AnthropicBackend(fake, server_fallback=False), "claude-opus-5-5", ledger=(ledger := Ledger()))
+    s = llm.stream("chat", prompt="hi")
+    assert list(s) == ["Hel", "lo"]
+    assert s.result.text == "Hello" and s.result.tried == ["claude-opus-5-5"]
+    assert ledger.spent() == pytest.approx(0.006)
+
+
+def test_stream_falls_back_before_first_token_only():
+    fake = FakeAnthropicStream([Overloaded(), FakeStreamCM(["ok"], amsg("ok", model="claude-sonnet-5-5"))])
+    llm = LLM(AnthropicBackend(fake, server_fallback=False), "claude-opus-5-5",
+              fallback_models=["claude-sonnet-5-5"])
+    s = llm.stream("chat", prompt="hi")
+    assert s.text == "ok" and s.result.tried == ["claude-opus-5-5", "claude-sonnet-5-5"]
+
+    class Broken(FakeStreamCM):
+        def __init__(self):
+            super().__init__([], None)
+
+        @property
+        def text_stream(self):
+            yield "par"
+            raise Overloaded()
+
+        @text_stream.setter
+        def text_stream(self, v):
+            pass
+
+    fake = FakeAnthropicStream([Broken()])
+    llm = LLM(AnthropicBackend(fake, server_fallback=False), "claude-opus-5-5",
+              fallback_models=["claude-sonnet-5-5"])
+    it = iter(llm.stream("chat", prompt="hi"))
+    assert next(it) == "par"
+    with pytest.raises(Overloaded):        # already started: no silent switch mid-answer
+        next(it)
+
+
+def test_stream_truncation_optional():
+    fake = FakeAnthropicStream([FakeStreamCM(["a"], amsg("a", stop="max_tokens"))] * 2)
+    llm = LLM(AnthropicBackend(fake, server_fallback=False), "claude-opus-5-5")
+    with pytest.raises(TruncatedResponse):
+        list(llm.stream("chat", prompt="hi"))
+    s = llm.stream("chat", prompt="hi", raise_on_truncation=False)
+    assert s.text == "a" and s.result.stop_reason == "max_tokens"
+
+
+def test_openrouter_stream_collects_usage_and_cost():
+    chunks = [NS(model="x-ai/grok-4.20", usage=None, choices=[NS(delta=NS(content="Hi ", refusal=None), finish_reason=None)]),
+              NS(model="x-ai/grok-4.20", usage=None, choices=[NS(delta=NS(content="there", refusal=None), finish_reason="stop")]),
+              NS(model="x-ai/grok-4.20", usage=NS(prompt_tokens=5, completion_tokens=2, cost=0.001), choices=[])]
+    fake = FakeOpenAI(chunks)
+    s = LLM(OpenAIBackend(fake, name="openrouter"), "x-ai/grok-4.20").stream("chat", prompt="hi")
+    assert list(s) == ["Hi ", "there"] and s.result.cost_usd == 0.001
+    assert fake.kw["stream"] is True and fake.kw["stream_options"] == {"include_usage": True}
+
+
+def test_tool_turns_pass_through():
+    tool_msg = amsg("")
+    tool_msg.stop_reason = "tool_use"
+    tool_msg.content = [NS(type="tool_use", id="t1", name="search", input={"q": "x"})]
+    llm, fake = make([tool_msg])
+    r = llm.call("agent turn", prompt="find x", tools=[{"name": "search", "input_schema": {"type": "object"}}])
+    assert r.stop_reason == "tool_use" and r.response.content[0].name == "search"
+    assert fake.calls[0]["tools"][0]["name"] == "search"
