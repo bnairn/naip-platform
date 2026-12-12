@@ -1,0 +1,95 @@
+#!/usr/bin/env bash
+# One-time setup of {{ app_name }} on Cloud Run, then the first deploy. Idempotent: re-run after changing
+# settings, secrets or schedules. Routine deploys run on merge to main (.github/workflows/deploy.yml).
+# Secrets come from Secret Manager; nothing secret is passed on the command line.
+set -euo pipefail
+PROJECT={{ gcp_project }}
+REGION={{ region }}
+APP={{ app_slug }}
+REPO={{ github_repo }}
+RUN_SA=${APP}-run@${PROJECT}.iam.gserviceaccount.com
+DEPLOY_SA=${APP}-deployer@${PROJECT}.iam.gserviceaccount.com
+IMAGE=${REGION}-docker.pkg.dev/${PROJECT}/${APP}/app:$(git rev-parse --short HEAD)
+{% if kind == 'work' %}
+# Model key: an existing Secret Manager secret holding an Anthropic API key.
+MODEL_SECRET=${MODEL_SECRET:-${APP}-ANTHROPIC-API-KEY}
+MODEL_ENV=ANTHROPIC_API_KEY
+{% else %}
+# Model key: an OpenRouter key made for this app, with its own spending limit, stored in Secret Manager.
+MODEL_SECRET=${MODEL_SECRET:-${APP}-OPENROUTER-API-KEY}
+MODEL_ENV=OPENROUTER_API_KEY
+{% endif %}
+SECRETS="${MODEL_ENV}=${MODEL_SECRET}:latest,NAIP_EVENTS_TOKEN=naip-EVENTS-TOKEN:latest{% if kind == 'work' %},LANGFUSE_PUBLIC_KEY=cos-LANGFUSE-PUBLIC-KEY:latest,LANGFUSE_SECRET_KEY=cos-LANGFUSE-SECRET-KEY:latest{% endif %}"
+ENV="NAIP_WORKLOAD=${APP},NAIP_LLM_BACKEND={% if kind == 'work' %}anthropic{% else %}openrouter{% endif %},NAIP_LLM_MODEL={{ llm_model }},\
+NAIP_EVENTS_ENDPOINT=https://otlp-gateway-prod-us-west-0.grafana.net/otlp,NAIP_EVENTS_USER=1961754{% if kind == 'work' %},\
+LANGFUSE_BASE_URL=https://us.cloud.langfuse.com{% endif %}"
+
+g() { gcloud --project "$PROJECT" --quiet "$@"; }
+
+g secrets describe "$MODEL_SECRET" >/dev/null 2>&1 || {
+  echo "Missing secret $MODEL_SECRET. Create it first:  gcloud secrets create $MODEL_SECRET --data-file=-  (paste the key)"
+  exit 1
+}
+
+echo "==> service accounts"
+for sa in run deployer; do
+  g iam service-accounts describe "${APP}-${sa}@${PROJECT}.iam.gserviceaccount.com" >/dev/null 2>&1 || \
+    g iam service-accounts create "${APP}-${sa}" --display-name "${APP} (${sa})"
+done
+for s in ${SECRETS//,/ }; do
+  name=${s#*=}; name=${name%%:*}
+  g secrets add-iam-policy-binding "$name" --member "serviceAccount:$RUN_SA" \
+    --role roles/secretmanager.secretAccessor >/dev/null
+done
+
+echo "==> image"
+g artifacts repositories describe "$APP" --location "$REGION" >/dev/null 2>&1 || \
+  g artifacts repositories create "$APP" --location "$REGION" --repository-format docker
+g builds submit --tag "$IMAGE" .
+
+echo "==> service (private: callers need roles/run.invoker)"
+g run deploy "$APP" --region "$REGION" --image "$IMAGE" --service-account "$RUN_SA" --no-allow-unauthenticated \
+  --min-instances 0 --max-instances 2 --memory 512Mi --set-secrets "$SECRETS" --set-env-vars "$ENV"
+
+echo "==> daily job (07:00 Pacific)"
+if g run jobs describe "${APP}-daily" --region "$REGION" >/dev/null 2>&1; then
+  g run jobs update "${APP}-daily" --region "$REGION" --image "$IMAGE" --set-secrets "$SECRETS" --set-env-vars "$ENV"
+else
+  g run jobs create "${APP}-daily" --region "$REGION" --image "$IMAGE" --service-account "$RUN_SA" \
+    --command python --args "-m,{{ package }}.jobs,daily" --set-secrets "$SECRETS" --set-env-vars "$ENV"
+fi
+g scheduler jobs describe "${APP}-daily" --location "$REGION" >/dev/null 2>&1 || \
+  g scheduler jobs create http "${APP}-daily" --location "$REGION" --schedule "0 7 * * *" \
+    --time-zone America/Los_Angeles --http-method POST \
+    --uri "https://run.googleapis.com/v2/projects/${PROJECT}/locations/${REGION}/jobs/${APP}-daily:run" \
+    --oauth-service-account-email "$RUN_SA"
+g run jobs add-iam-policy-binding "${APP}-daily" --region "$REGION" --member "serviceAccount:$RUN_SA" \
+  --role roles/run.invoker >/dev/null
+
+echo "==> keyless deploys from GitHub (main branch of $REPO only)"
+PN=$(g projects describe "$PROJECT" --format 'value(projectNumber)')
+POOL=projects/${PN}/locations/global/workloadIdentityPools/github
+PROVIDER_ID=gh-${APP:0:29}
+g iam workload-identity-pools describe github --location global >/dev/null 2>&1 || \
+  g iam workload-identity-pools create github --location global --display-name "GitHub Actions"
+g iam workload-identity-pools providers describe "$PROVIDER_ID" --workload-identity-pool github --location global \
+  >/dev/null 2>&1 || g iam workload-identity-pools providers create-oidc "$PROVIDER_ID" \
+  --workload-identity-pool github --location global --issuer-uri https://token.actions.githubusercontent.com \
+  --attribute-mapping "google.subject=assertion.sub,attribute.repository=assertion.repository,attribute.ref=assertion.ref" \
+  --attribute-condition "assertion.repository=='${REPO}' && assertion.ref=='refs/heads/main'"
+g iam service-accounts add-iam-policy-binding "$DEPLOY_SA" --role roles/iam.workloadIdentityUser \
+  --member "principalSet://iam.googleapis.com/${POOL}/attribute.repository/${REPO}" >/dev/null
+g artifacts repositories add-iam-policy-binding "$APP" --location "$REGION" --member "serviceAccount:$DEPLOY_SA" \
+  --role roles/artifactregistry.writer >/dev/null
+g run services add-iam-policy-binding "$APP" --region "$REGION" --member "serviceAccount:$DEPLOY_SA" \
+  --role roles/run.developer >/dev/null
+g run jobs add-iam-policy-binding "${APP}-daily" --region "$REGION" --member "serviceAccount:$DEPLOY_SA" \
+  --role roles/run.developer >/dev/null
+g iam service-accounts add-iam-policy-binding "$RUN_SA" --member "serviceAccount:$DEPLOY_SA" \
+  --role roles/iam.serviceAccountUser >/dev/null
+gh variable set WIF_PROVIDER -R "$REPO" --body "${POOL}/providers/${PROVIDER_ID}"
+gh variable set DEPLOY_SA -R "$REPO" --body "$DEPLOY_SA"
+
+echo "==> done. Last steps:"
+echo "  - add '${APP}' to WORKLOADS in naip-platform/dashboards/build.py and run it with --apply"
+echo "  - add the service URL to naip-platform/.github/workflows/uptime.yml (expects 401/403: it's private)"

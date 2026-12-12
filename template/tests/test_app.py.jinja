@@ -1,0 +1,26 @@
+"""Service and job tests with a fake model backend (no network, no cost)."""
+
+from fastapi.testclient import TestClient
+from naip.llm import LLM, Raw
+
+from {{ package }} import app as app_module
+from {{ package }} import jobs
+
+
+class FakeBackend:
+    name = "fake"
+
+    def complete(self, *, model, **_):
+        return Raw("42", None, "ok", "end_turn", {"input_tokens": 10, "output_tokens": 2}, model)
+
+
+def test_ping_and_ask(monkeypatch):
+    monkeypatch.setattr(app_module, "_llm", LLM(FakeBackend(), "{{ llm_model }}"))
+    with TestClient(app_module.app) as client:
+        assert client.get("/ping").json() == {"ok": True}
+        assert client.post("/ask", json={"question": "6 x 7?"}).json()["answer"] == "42"
+
+
+def test_job_runs(monkeypatch):
+    monkeypatch.setattr(app_module, "_llm", LLM(FakeBackend(), "{{ llm_model }}"))
+    jobs.main(["daily"])

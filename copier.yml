@@ -1,0 +1,51 @@
+# New app from the naip template:  uvx copier copy --trust gh:bnairn/naip-platform my-app
+_subdirectory: template
+_min_copier_version: "9.0"
+_answers_file: .copier-answers.yml
+
+app_name:
+  type: str
+  help: Human name of the app (e.g. "Expense Helper")
+app_slug:
+  type: str
+  help: Short name used for the repo, service and dashboards (lowercase, dashes)
+  default: "{{ app_name | lower | replace(' ', '-') }}"
+  validator: "{% if not (app_slug | regex_search('^[a-z][a-z0-9-]{2,28}$')) %}lowercase letters, digits and dashes, 3-29 chars{% endif %}"
+package:
+  type: str
+  help: Python package name
+  default: "{{ app_slug | replace('-', '_') }}"
+description:
+  type: str
+  default: "An AI app"
+kind:
+  type: str
+  help: "work = Neo4j data, calls Anthropic directly. personal = goes through OpenRouter (own key + spending limit)."
+  choices: [work, personal]
+  default: work
+llm_model:
+  type: str
+  help: Default model
+  default: "{% if kind == 'work' %}claude-opus-5-5{% else %}anthropic/claude-opus-5-5{% endif %}"
+deploy:
+  type: str
+  help: Where it runs
+  choices: [cloudrun, none]
+  default: cloudrun
+gcp_project:
+  type: str
+  default: neo4j-product-marketing
+  when: "{{ deploy == 'cloudrun' }}"
+region:
+  type: str
+  default: us-west1
+  when: "{{ deploy == 'cloudrun' }}"
+github_repo:
+  type: str
+  help: GitHub repo (owner/name) that will deploy it
+  default: "bnairn/{{ app_slug }}"
+
+# Pinned platform versions (bump here when naip-platform releases).
+naip_obs: {type: str, default: "0.5.0", when: false}
+naip_cost: {type: str, default: "0.2.0", when: false}
+naip_llm: {type: str, default: "0.2.1", when: false}

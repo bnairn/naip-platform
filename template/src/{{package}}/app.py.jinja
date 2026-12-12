@@ -1,0 +1,63 @@
+"""{{ app_name }} HTTP service.
+
+Observability comes from naip-obs (JSON logs, traces, one health event per request and per LLM call) and every
+model call goes through naip-llm (tracing, cost, fallback models, guardrails). Configure by environment; see
+.env.example.
+"""
+
+from __future__ import annotations
+
+import os
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI
+from naip import obs
+from naip.llm import LLM
+from naip.obs.asgi import RequestEvents
+from pydantic import BaseModel
+
+_llm: LLM | None = None
+
+
+def llm() -> LLM:
+    """The app's model client (NAIP_LLM_* settings). Tests replace `_llm` with a fake backend."""
+    global _llm
+    if _llm is None:
+        _llm = LLM.from_env()
+    return _llm
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    obs.configure(service=os.environ.get("K_SERVICE", "{{ app_slug }}"))
+    yield
+    obs.flush()
+
+
+api = FastAPI(title="{{ app_name }}", lifespan=lifespan)
+
+
+@api.get("/ping")
+def ping() -> dict:
+    return {"ok": True}
+
+
+class AskIn(BaseModel):
+    question: str
+
+
+class AskOut(BaseModel):
+    answer: str
+    cost_usd: float | None = None
+
+
+@api.post("/ask")
+def ask(body: AskIn) -> AskOut:
+    """Example endpoint: replace with the app's real work."""
+    with obs.RunContext("ask"):
+        r = llm().call("ask", prompt=body.question, max_tokens=2000)
+    return AskOut(answer=r.text, cost_usd=r.cost_usd)
+
+
+# One `http` event per request (route template, status, duration; never the path or body).
+app = RequestEvents(api)

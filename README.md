@@ -100,3 +100,15 @@ naip-obs  @ https://github.com/bnairn/naip-platform/archive/refs/tags/naip-obs-v
 naip-cost @ https://github.com/bnairn/naip-platform/archive/refs/tags/naip-cost-v0.2.0.tar.gz#subdirectory=packages/naip-cost
 naip-llm  @ https://github.com/bnairn/naip-platform/archive/refs/tags/naip-llm-v0.2.1.tar.gz#subdirectory=packages/naip-llm
 ```
+
+## New app from the template
+
+```bash
+uvx copier copy --trust gh:bnairn/naip-platform my-app     # answers: name, work/personal, model, deploy
+cd my-app && uv sync && uv run pytest -q
+```
+
+You get a FastAPI service and a scheduled job, already wired to naip-obs (logs, traces, dashboard events),
+naip-cost and naip-llm (work apps: Anthropic directly; personal apps: OpenRouter), CI, and, for Cloud Run,
+keyless deploy-on-merge plus `infra/setup.sh` for the one-time setup. `uvx copier update --trust` inside an
+app pulls later template changes.

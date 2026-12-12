@@ -1,0 +1,38 @@
+"""Scheduled work, run as `python -m {{ package }}.jobs <name>` (a Cloud Run job on a schedule).
+
+Each run is a naip-obs RunContext, so success or failure, duration, model calls and cost show up on the
+dashboards without extra code. Add jobs to JOBS.
+"""
+
+from __future__ import annotations
+
+import logging
+import sys
+
+from naip import obs
+
+from {{ package }}.app import llm
+
+log = logging.getLogger("{{ package }}.jobs")
+
+
+def daily() -> None:
+    r = llm().call("daily example", prompt="Say hello in five words.", max_tokens=200)
+    log.info("daily: %d chars, $%.4f", len(r.text), r.cost_usd or 0.0)   # never log model text or user data
+
+
+JOBS = {"daily": daily}
+
+
+def main(argv: list[str] | None = None) -> None:
+    name = (argv if argv is not None else sys.argv[1:] or ["daily"])[0]
+    obs.configure(service=f"{{ app_slug }}-{name}")
+    try:
+        with obs.RunContext(name, tags=["job"]):
+            JOBS[name]()
+    finally:
+        obs.flush()
+
+
+if __name__ == "__main__":
+    main()

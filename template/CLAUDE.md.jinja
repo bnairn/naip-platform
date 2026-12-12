@@ -1,0 +1,11 @@
+# {{ app_name }}: notes for Claude
+
+- **Model calls go through `naip.llm` only** (`{{ package }}.app.llm()`); never call the provider SDK directly.
+  Use `output=` (Pydantic) for structured results, `stream()` for streamed text, `tools=` per turn for tool
+  loops. Handle `naip.llm.LLMError` where one bad item must not fail a batch.
+- **Wrap units of work in `naip.obs.RunContext`** (jobs, requests that do real work). Don't add custom metrics;
+  the events already feed the dashboards.
+- **Never log, print or trace content**: no prompts, model output, user data or secrets. Log counts and IDs.
+- **Secrets** live in Secret Manager{% if kind == 'personal' %} / 1Password{% endif %}; never commit them or print them.
+- **Model**: {{ llm_model }} via {% if kind == 'work' %}Anthropic directly (work data; no third party){% else %}OpenRouter (personal app; own key with a spending limit){% endif %}.
+- Tests use a fake backend (`tests/test_app.py`); no network or cost in CI.

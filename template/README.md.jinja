@@ -1,0 +1,35 @@
+# {{ app_name }}
+
+{{ description }}
+
+Built from the [naip template](https://github.com/bnairn/naip-platform): logs, traces, health and cost
+dashboards, and one way to call a model come with it.
+
+## Run it locally
+
+```bash
+cp .env.example .env        # fill in the model key ({% if kind == 'work' %}or run `ant auth login`{% else %}OpenRouter{% endif %})
+uv sync
+uv run pytest -q
+uv run --env-file .env uvicorn {{ package }}.app:app --reload
+uv run --env-file .env python -m {{ package }}.jobs daily
+```
+
+## What you get
+
+- **`naip.llm.LLM`** (`{{ package }}.app.llm()`): every model call traced with tokens, cost and latency; fallback
+  models; cut-off answers raise instead of being half-read; structured output with Pydantic.
+- **`naip.obs`**: JSON logs with trace IDs, Langfuse traces (metadata only), one health event per request,
+  job run and model call to the Grafana dashboards (numbers only).
+- **CI** on every PR{% if deploy == 'cloudrun' %}, and **deploy on merge** to Cloud Run (keyless){% endif %}.
+{% if deploy == 'cloudrun' %}
+## First deploy
+
+1. Put the model key in Secret Manager (`{{ app_slug }}-{% if kind == 'work' %}ANTHROPIC{% else %}OPENROUTER{% endif %}-API-KEY`).
+2. Create the GitHub repo `{{ github_repo }}` and push.
+3. Run `bash infra/setup.sh` once (service accounts, image, service, daily job, keyless deploys).
+4. Add `{{ app_slug }}` to the dashboards and uptime checks in naip-platform (the script prints how).
+{% endif %}
+## Update the platform
+
+`uvx copier update --trust` pulls template changes; bump the `naip-*` tags in `pyproject.toml` for library fixes.

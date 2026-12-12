@@ -1,0 +1,46 @@
+# Deploy on every merge to main, after the tests pass. Keyless: GitHub's OIDC token is exchanged through
+# Workload Identity Federation for the {{ app_slug }}-deployer service account, which can only push this app's
+# image and roll out this app's service and jobs. One-time setup: infra/setup.sh (sets the repo variables).
+name: deploy
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+  id-token: write
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+env:
+  REGION: {{ region }}
+  SERVICE: {{ app_slug }}
+  IMAGE_REPO: {{ region }}-docker.pkg.dev/{{ gcp_project }}/{{ app_slug }}/app
+  JOBS: {{ app_slug }}-daily
+jobs:
+  test-and-deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+      - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86  # v5
+      - name: Test
+        run: uv sync && uv run ruff check . && uv run pytest -q
+{% raw %}
+      - name: Authenticate to Google Cloud (keyless)
+        uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed  # v2
+        with:
+          workload_identity_provider: ${{ vars.WIF_PROVIDER }}
+          service_account: ${{ vars.DEPLOY_SA }}
+      - uses: google-github-actions/setup-gcloud@e427ad8a34f8676edf47cf7d7925499adf3eb74f  # v2
+      - name: Build and push the image
+        run: |
+          gcloud auth configure-docker "${REGION}-docker.pkg.dev" --quiet
+          docker build -t "${IMAGE_REPO}:${GITHUB_SHA::7}" .
+          docker push "${IMAGE_REPO}:${GITHUB_SHA::7}"
+      - name: Roll out the service and jobs (settings and secrets unchanged)
+        run: |
+          gcloud run deploy "$SERVICE" --region "$REGION" --image "${IMAGE_REPO}:${GITHUB_SHA::7}" --quiet
+          for job in $JOBS; do
+            gcloud run jobs update "$job" --region "$REGION" --image "${IMAGE_REPO}:${GITHUB_SHA::7}" --quiet
+          done
+{% endraw %}
