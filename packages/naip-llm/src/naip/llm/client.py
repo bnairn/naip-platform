@@ -72,7 +72,7 @@ class Stream:
 class LLM:
     def __init__(self, backend: Any, model: str, *, fallback_models: Sequence[str] = (), app: str | None = None,
                  ledger: Any = None, budget: Any = None, effort: str | None = None,
-                 default_max_tokens: int = 16000) -> None:
+                 default_max_tokens: int | None = 16000) -> None:
         self.backend, self.model, self.fallback_models = backend, model, list(fallback_models)
         self.app, self.ledger, self.budget, self.effort = app, ledger, budget, effort
         self.default_max_tokens = default_max_tokens
@@ -111,7 +111,8 @@ class LLM:
     def call(self, purpose: str, messages: list | None = None, *, prompt: str | None = None,
              system: str | list | None = None, model: str | None = None, max_tokens: int | None = None,
              output: type[BaseModel] | None = None, effort: str | None = None,
-             fallback_models: Sequence[str] | None = None, user: str | None = None, **extra: Any) -> Result:
+             fallback_models: Sequence[str] | None = None, user: str | None = None,
+             raise_on_truncation: bool = True, **extra: Any) -> Result:
         if (messages is None) == (prompt is None):
             raise ValueError("pass exactly one of messages= or prompt=")
         if prompt is not None:
@@ -119,14 +120,14 @@ class LLM:
         if self.budget is not None:
             self.budget.check()       # raises naip.cost.BudgetExceeded at the hard cap
         chain = [model or self.model] + list(self.fallback_models if fallback_models is None else fallback_models)
-        req = {"system": system, "messages": messages, "max_tokens": max_tokens or self.default_max_tokens,
+        req = {"system": system, "messages": messages, "max_tokens": max_tokens if max_tokens is not None else self.default_max_tokens,
                "output": output, "effort": effort or self.effort, **extra}
         tried: list[str] = []
         last_exc: BaseException | None = None
         for i, m in enumerate(chain):
             tried.append(m)
             try:
-                raw = self._attempt(purpose, m, req, user)
+                raw = self._attempt(purpose, m, req, user, raise_on_truncation)
             except Refused as e:
                 last_exc = e
                 continue
@@ -163,7 +164,7 @@ class LLM:
         if self.budget is not None:
             self.budget.check()
         chain = [model or self.model] + list(self.fallback_models if fallback_models is None else fallback_models)
-        req = {"system": system, "messages": messages, "max_tokens": max_tokens or self.default_max_tokens,
+        req = {"system": system, "messages": messages, "max_tokens": max_tokens if max_tokens is not None else self.default_max_tokens,
                "effort": effort or self.effort, **extra}
         st = Stream()
         st._it = self._stream_gen(st, purpose, chain, req, user, raise_on_truncation)
@@ -214,7 +215,8 @@ class LLM:
         raise ModelUnavailable(f"no model available ({', '.join(tried)}): {type(last_exc).__name__}",
                                model=tried[-1], purpose=purpose) from last_exc
 
-    def _attempt(self, purpose: str, model: str, req: dict, user: str | None) -> Raw:
+    def _attempt(self, purpose: str, model: str, req: dict, user: str | None,
+                 raise_on_truncation: bool = True) -> Raw:
         """One model: one call, plus one retry if structured output fails validation."""
         for attempt in (1, 2):
             try:
@@ -222,7 +224,7 @@ class LLM:
                     raw = self.backend.complete(model=model, **req)
                     span.record_usage(raw.usage, raw.model, cost_usd=raw.cost_usd)
                     self._record_spend(raw, purpose, user)
-                    if raw.stop == STOP_TRUNCATED:
+                    if raw.stop == STOP_TRUNCATED and (raise_on_truncation or req.get("output") is not None):
                         raise TruncatedResponse(f"{model} hit max_tokens={req['max_tokens']} for {purpose!r}",
                                                 model=model, purpose=purpose)
                     if raw.stop == STOP_REFUSED:

@@ -283,3 +283,10 @@ def test_tool_turns_pass_through():
     r = llm.call("agent turn", prompt="find x", tools=[{"name": "search", "input_schema": {"type": "object"}}])
     assert r.stop_reason == "tool_use" and r.response.content[0].name == "search"
     assert fake.calls[0]["tools"][0]["name"] == "search"
+
+
+def test_openai_no_max_tokens_and_soft_truncation():
+    fake = FakeOpenAI(oresp("partial", finish="length"))
+    llm = LLM(OpenAIBackend(fake, name="openrouter"), "x-ai/grok-4.20", default_max_tokens=None)
+    r = llm.call("chat", prompt="p", raise_on_truncation=False)
+    assert r.text == "partial" and r.stop_reason == "length" and "max_tokens" not in fake.kw

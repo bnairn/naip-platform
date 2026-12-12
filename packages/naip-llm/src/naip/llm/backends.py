@@ -48,7 +48,7 @@ class AnthropicBackend:
 
     def _prepare(self, model: str, system: Any, messages: list, max_tokens: int, effort: str | None,
                  extra: dict) -> tuple[Any, dict]:
-        kw: dict[str, Any] = {"model": model, "max_tokens": max_tokens, "messages": messages, **extra}
+        kw: dict[str, Any] = {"model": model, "max_tokens": max_tokens or 16000, "messages": messages, **extra}
         if system:
             kw["system"] = system
         if effort:
@@ -112,7 +112,9 @@ class OpenAIBackend:
                  extra: dict) -> dict:
         msgs = ([{"role": "system", "content": _flatten(system)}] if system else []) + [
             {**m, "content": _flatten(m.get("content"))} for m in messages]
-        kw: dict[str, Any] = {"model": model, "messages": msgs, "max_tokens": max_tokens, **extra}
+        kw: dict[str, Any] = {"model": model, "messages": msgs, **extra}
+        if max_tokens is not None:
+            kw["max_tokens"] = max_tokens
         body = dict(kw.pop("extra_body", {}) or {})
         if self.name == "openrouter":
             body.setdefault("usage", {"include": True})          # provider-reported cost per call
@@ -124,16 +126,17 @@ class OpenAIBackend:
 
     @staticmethod
     def _stop(reason: str | None, refusal: Any = None) -> str:
-        if refusal or reason == "content_filter":
+        if (isinstance(refusal, str) and refusal) or reason == "content_filter":
             return STOP_REFUSED
         return STOP_TRUNCATED if reason == "length" else STOP_OK
 
     @staticmethod
     def _cost(usage: Any) -> float | None:
         cost = getattr(usage, "cost", None)
-        if cost is None:
-            cost = (getattr(usage, "model_extra", None) or {}).get("cost")
-        return float(cost) if cost is not None else None
+        if not isinstance(cost, (int, float)):
+            extra = getattr(usage, "model_extra", None)
+            cost = extra.get("cost") if isinstance(extra, dict) else None
+        return float(cost) if isinstance(cost, (int, float)) and not isinstance(cost, bool) else None
 
     def stream(self, *, model: str, system: str | list | None, messages: list, max_tokens: int,
                effort: str | None, **extra: Any) -> Iterator[str | Raw]:
@@ -150,11 +153,13 @@ class OpenAIBackend:
             for ch in getattr(chunk, "choices", None) or []:
                 delta = getattr(ch, "delta", None)
                 if delta is not None:
-                    refusal = refusal or getattr(delta, "refusal", None)
-                    if getattr(delta, "content", None):
+                    r = getattr(delta, "refusal", None)
+                    refusal = refusal or (r if isinstance(r, str) else None)
+                    if isinstance(getattr(delta, "content", None), str) and delta.content:
                         parts.append(delta.content)
                         yield delta.content
-                reason = getattr(ch, "finish_reason", None) or reason
+                fr = getattr(ch, "finish_reason", None)
+                reason = fr if isinstance(fr, str) else reason
         yield Raw("".join(parts), None, self._stop(reason, refusal), reason, usage, served,
                   cost_usd=self._cost(usage))
 

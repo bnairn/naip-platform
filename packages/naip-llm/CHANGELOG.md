@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.1 (2026-12-11)
+- `default_max_tokens=None`: OpenAI-compatible backends then send no `max_tokens` (provider default);
+  Anthropic still sends 16000.
+- `call(..., raise_on_truncation=False)` returns a cut-off text answer with `stop_reason` set instead of
+  raising (structured output still always raises).
+- Refusal, finish reason and provider cost are only read when they have the right type (robust to mocks
+  and odd provider payloads).
+
 ## 0.2.0 (2026-12-11)
 - `LLM.stream(...)` -> `Stream`: iterate for text deltas, `.result` when done (usage, cost, model), `.text`
   to drain. Fallback models apply only before the first token; once text has been sent, errors raise.
