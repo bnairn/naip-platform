@@ -9,6 +9,8 @@ from typing import Any
 
 from pydantic import BaseModel
 
+from naip.cost import compute_cost, pricing
+
 STOP_OK, STOP_TRUNCATED, STOP_REFUSED = "ok", "truncated", "refused"
 
 
@@ -20,9 +22,17 @@ class Raw:
     stop_reason: str | None
     usage: Any
     model: str
-    cost_usd: float | None = None   # provider-reported charge, when the provider gives one
+    cost_usd: float | None = None   # provider-reported charge; else priced from tokens (see __post_init__)
     response: Any = None
     extra: dict = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        # Anthropic reports no per-call charge, so callers that read Result.cost_usd saw None and the
+        # Chief of Staff eval's $3 guard could never trip (2026-12-13). Price from the token counts when
+        # the model is in naip-cost's table; unknown models (e.g. local Ollama) stay None.
+        if self.cost_usd is None and self.usage is not None and self.model and pricing.price_for(self.model):
+            self.cost_usd = float(compute_cost(self.model, self.usage))
+            self.extra.setdefault("cost_source", "price_table")
 
 
 # Models that accept Anthropic's server-side refusal fallback (`fallbacks: "default"`).

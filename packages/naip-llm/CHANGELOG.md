@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.3 (2026-12-13)
+- `Result.cost_usd` is now always filled for models in naip-cost's price table: the provider's charge
+  when it reports one (OpenRouter), else priced from the token counts. Anthropic reports no charge, so it
+  was `None`, and code that read it (the Chief of Staff eval's spending guard) saw $0.00. Models not in the
+  table (e.g. local Ollama) stay `None`. `Raw.extra["cost_source"]` is `"price_table"` when priced locally.
+
 ## 0.2.2 (2026-12-13)
 - OpenAI-compatible backends keep content-block lists that carry `cache_control` or a non-text block, so
   Anthropic prompt-caching markers reach the provider on both `call` and `stream`. Plain strings and

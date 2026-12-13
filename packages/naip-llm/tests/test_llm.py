@@ -424,3 +424,16 @@ def test_anthropic_backend_passes_cache_control_through(stream):
     assert fake.calls[0]["messages"] == messages
     assert fake.calls[0]["system"][0]["cache_control"] == EPHEMERAL
     assert fake.calls[0]["messages"][0]["content"][0]["cache_control"]["type"] == "ephemeral"
+
+
+def test_raw_prices_from_tokens_when_provider_reports_no_charge():
+    from types import SimpleNamespace
+
+    from naip.llm.backends import Raw
+
+    usage = SimpleNamespace(input_tokens=1_000_000, output_tokens=0, cache_read_input_tokens=0,
+                            cache_creation_input_tokens=0)
+    r = Raw("x", None, "ok", "end_turn", usage, "claude-opus-5-5")
+    assert r.cost_usd and r.cost_usd > 0 and r.extra["cost_source"] == "price_table"
+    assert Raw("x", None, "ok", "stop", usage, "claude-opus-5-5", cost_usd=0.5).cost_usd == 0.5
+    assert Raw("x", None, "ok", "stop", usage, "llama3:8b").cost_usd is None
