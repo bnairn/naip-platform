@@ -25,6 +25,9 @@ uv run --env-file .env python -m {{ package }}.jobs daily
 {% if evals %}
 - **`naip.evals`**: regression gates in `tests/test_evals.py` (prompt cache, routing, cost, output). They use a fake model, so CI spends nothing.
 {% endif %}
+{% if alerts %}
+- **`naip.alerts`**: a page when a job fails, quiet hours, a JSONL alert history, and a dead-man's-switch heartbeat (`NAIP_HEARTBEAT_URL`). Leave the URL unset and the ping is a no-op.
+{% endif %}
 {% if deploy == 'cloudrun' %}
 ## First deploy
 

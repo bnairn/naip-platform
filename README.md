@@ -9,6 +9,7 @@ versioned packages. Plan: `AI-PLATFORM-COMPONENT-PLAN.md` and the PRDs in `platf
 | [`naip-cost`](packages/naip-cost) | The one dated price table, usage normalisation, cost ledger with attribution, budget guard | 0.2.0 |
 | [`naip-llm`](packages/naip-llm) | One client for every app: Anthropic or OpenRouter/OpenAI, fallbacks, guardrails, cost | 0.2.2 |
 | [`naip-evals`](packages/naip-evals) | CI regression checks: prompt cache, routing, cost, latency, tools, output | 0.1.0 |
+| [`naip-alerts`](packages/naip-alerts) | ntfy and Slack pages, quiet hours, JSONL history, dead-man's-switch heartbeats | 0.1.0 |
 
 ## Install in an app
 
@@ -102,6 +103,7 @@ naip-obs  @ https://github.com/bnairn/naip-platform/archive/refs/tags/naip-obs-v
 naip-cost @ https://github.com/bnairn/naip-platform/archive/refs/tags/naip-cost-v0.2.0.tar.gz#subdirectory=packages/naip-cost
 naip-llm  @ https://github.com/bnairn/naip-platform/archive/refs/tags/naip-llm-v0.2.2.tar.gz#subdirectory=packages/naip-llm
 naip-evals @ https://github.com/bnairn/naip-platform/archive/refs/tags/naip-evals-v0.1.0.tar.gz#subdirectory=packages/naip-evals
+naip-alerts @ https://github.com/bnairn/naip-platform/archive/refs/tags/naip-alerts-v0.1.0.tar.gz#subdirectory=packages/naip-alerts
 ```
 
 ## naip-evals: CI gates with no API spend
@@ -119,6 +121,24 @@ report.assert_passed()       # AssertionError prints a markdown report; pytest g
 `RecordingClient` stands in for the provider SDK so a test can assert that `cache_control` blocks survived
 the request (the companion#133 regression) without calling a model. Details: [`packages/naip-evals`](packages/naip-evals).
 
+## naip-alerts: pages and a dead-man's switch
+
+```python
+from naip.alerts import AlertManager, HeartbeatClient, Severity
+
+alerts = AlertManager.from_env()                 # ntfy, Slack, quiet hours, JSONL — from the environment
+alerts.send("disk", title="Disk almost full", severity=Severity.WARNING)
+
+with HeartbeatClient.from_env().track():         # no-op until NAIP_HEARTBEAT_URL is set
+    run_nightly()
+```
+
+`content_free` defaults on, so the message body is not sent and is not written to history. Quiet hours
+(`NAIP_ALERT_QUIET_HOURS=22-7`, `NAIP_ALERT_TZ=America/Los_Angeles`) hold non-critical alerts; critical
+still pages. `NAIP_ALERT_HISTORY_PATH` is append-only JSONL, so the log and the cooldown survive a
+container restart. A heartbeat endpoint that is down logs a warning and does not fail the job.
+Details: [`packages/naip-alerts`](packages/naip-alerts).
+
 ## New app from the template
 
 ```bash
@@ -128,7 +148,7 @@ cd my-app && uv sync && uv run pytest -q
 
 You get a FastAPI service and a scheduled job, already wired to naip-obs (logs, traces, dashboard events),
 naip-cost and naip-llm (work apps: Anthropic directly; personal apps: OpenRouter), naip-evals regression
-gates in CI, and, for Cloud Run,
+gates in CI, naip-alerts (a failure page and a dead-man's-switch heartbeat on the job), and, for Cloud Run,
 keyless deploy-on-merge plus `infra/setup.sh` for the one-time setup. `uvx copier update --trust` inside an
 app pulls later template changes.
 
