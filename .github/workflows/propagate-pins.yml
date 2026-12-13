@@ -1,0 +1,79 @@
+# Open or update a pin-bump PR on each consumer that pins a released naip package.
+# Called from release.yml after new tags are cut, or run by hand for one tag.
+# NAIP_RELEASE_PAT is a fine-grained PAT with contents: write and pull requests: write
+# on the consumer repos. When it is unset this workflow logs a notice and succeeds,
+# so a missing secret never fails the release that already tagged.
+name: Propagate pins
+
+on:
+  workflow_call:
+    inputs:
+      releases:
+        description: "JSON list of {package, version, tag, path} from detect-releases"
+        required: true
+        type: string
+      dry_run:
+        description: "Show the pyproject diff and skip push and pull requests"
+        type: boolean
+        default: false
+      repos:
+        description: "Comma-separated owner/name subset (empty = every consumer)"
+        type: string
+        default: ""
+    secrets:
+      NAIP_RELEASE_PAT:
+        required: false
+  workflow_dispatch:
+    inputs:
+      package:
+        description: "Package to propagate (for example naip-llm)"
+        required: true
+        type: string
+      tag:
+        description: "Release tag (for example naip-llm-v0.2.2)"
+        required: true
+        type: string
+      repos:
+        description: "Comma-separated owner/name subset (empty = every consumer)"
+        required: false
+        type: string
+        default: ""
+      dry_run:
+        description: "Show the pyproject diff and skip push and pull requests"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  propagate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+      - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86  # v5
+      - name: Check NAIP_RELEASE_PAT
+        id: gate
+        env:
+          TOKEN: ${{ secrets.NAIP_RELEASE_PAT }}
+        run: |
+          set -euo pipefail
+          if [ -z "${TOKEN}" ]; then
+            echo "NAIP_RELEASE_PAT is not set. Downstream pin PRs were not opened."
+            echo "Add a fine-grained PAT (contents: write, pull requests: write on the consumer repos) as the NAIP_RELEASE_PAT secret. See docs/RELEASING.md."
+            echo "::notice title=Pin propagation skipped::NAIP_RELEASE_PAT is not set, so downstream pin PRs were not opened. Tagging still succeeds. See docs/RELEASING.md."
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Propagate pins
+        if: steps.gate.outputs.enabled == 'true'
+        env:
+          NAIP_RELEASE_PAT: ${{ secrets.NAIP_RELEASE_PAT }}
+          RELEASES_JSON: ${{ inputs.releases }}
+          PACKAGE: ${{ inputs.package }}
+          TAG: ${{ inputs.tag }}
+          REPOS: ${{ inputs.repos }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: python3 scripts/release.py propagate
