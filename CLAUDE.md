@@ -1,0 +1,55 @@
+# naip-platform: notes for Claude
+
+Shared libraries for Bryan's apps (one `uv` workspace, each package versioned on its own), the copier
+template for new apps, and the Grafana dashboards. Apps install the packages from tagged GitHub archives,
+so what lands on `main` here reaches companion, workgraph, chief-of-staff, n886b-digital-twin and swon.
+
+## Commands
+
+Run from the repo root. CI (`.github/workflows/ci.yml`) runs exactly these on every push and PR:
+
+```bash
+uv sync --locked                 # fails if uv.lock is stale; run `uv lock` after changing dependencies
+uv run --locked ruff check .     # lint (ruff config in the root pyproject.toml, line length 120)
+uv run --locked pytest -q        # all package tests plus tests/ (no network, no API keys)
+```
+
+- `ruff format` is not enforced: on 2026-12-13 it would rewrite 43 of 54 files, the READMEs included.
+  Don't run it over the tree. Match the surrounding style in lines you change.
+- `python3 dashboards/build.py` regenerates `dashboards/*.json`; commit them with any change to
+  `build.py`. `--apply` uploads to Grafana and needs Bryan's credentials: don't run it.
+- `python3 scripts/release.py detect-releases` lists package versions that have no tag on origin yet.
+  It is read-only. Don't run `cut-releases`.
+
+## Layout
+
+- `packages/naip-{obs,cost,llm,evals,alerts}/`: one library each, with its own `pyproject.toml`,
+  `CHANGELOG.md`, `src/naip/<name>/` and `tests/`. They share the `naip` namespace package.
+- `template/` + `copier.yml`: the app template (`uvx copier copy --trust gh:bnairn/naip-platform my-app`).
+  `template/CLAUDE.md.jinja` is the CLAUDE.md of the generated apps, not of this repo.
+- `scripts/release.py`, `releases/consumers.json`, `.github/workflows/release.yml` and
+  `propagate-pins.yml`: tagging and downstream pin PRs (see `docs/RELEASING.md`). `tests/` covers these.
+- `dashboards/build.py`: Grafana dashboards as code. `.github/workflows/uptime.yml`: endpoint checks.
+- `docs/RELEASING.md`: the release process.
+
+## Guardrails
+
+- **Never change a package's `version`. Merging that releases it, and releases are Bryan's step.**
+  `release.yml` runs on every push to `main` that touches `packages/naip-*/pyproject.toml`. It tags each
+  package version that has no `<pkg>-v<version>` tag yet, publishes a GitHub Release from the changelog,
+  and `propagate-pins.yml` opens pin-bump PRs in every downstream app. Agent PRs leave `version` alone
+  and describe the change under a `## Unreleased` heading at the top of the package's `CHANGELOG.md`.
+  Changing a package's dependencies in its `pyproject.toml` also starts the workflow, but it tags
+  nothing new while the version is unchanged. Say in the PR that it was triggered.
+- **When Bryan releases a version, every pin moves with it**: the package table (README.md:6-12), both
+  install blocks in README.md, the template default in `copier.yml` (`naip_obs`, `naip_cost`, ...), and
+  the tag names quoted in `docs/RELEASING.md`. The workflow updates the downstream apps but not the
+  template, so a missed `copier.yml` pin gives new apps the old version. Grep for the old version.
+- **Template changes reach every app generated afterwards**, and existing apps when they run
+  `uvx copier update`. Say so in the PR and list what a generated app gets differently. No test renders
+  the template yet; if you change it, render it with copier into a scratch directory and say whether you
+  did.
+- Packages must not log or trace prompts, model output or user data by default (`NAIP_CAPTURE_PAYLOADS`
+  and naip-alerts' `content_free` exist for this). Tests use fakes; no live model calls or API spend.
+- Prices live in one place, `packages/naip-cost/src/naip/cost/pricing.py` (dated `PRICES_AS_OF`). Cite
+  the source when you change one.
