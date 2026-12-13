@@ -12,3 +12,6 @@
 {% if evals %}
 - Regression gates live in `tests/test_evals.py` (`naip.evals`). Keep them offline: a fake backend or `RecordingClient`, never a live model call.
 {% endif %}
+{% if alerts %}
+- **Pages and heartbeats go through `naip.alerts`.** Alert titles stay operational: no prompts, model output or user data (`content_free` stays on). `HeartbeatClient.from_env()` wraps jobs; it is a no-op until `NAIP_HEARTBEAT_URL` is set, and a dead heartbeat must not fail the job.
+{% endif %}

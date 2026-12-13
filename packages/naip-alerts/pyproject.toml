@@ -1,0 +1,13 @@
+[project]
+name = "naip-alerts"
+version = "0.1.0"
+description = "Alerting for Nairn AI Projects: ntfy and Slack delivery, dedupe, quiet hours, JSONL history, and a dead-man's-switch heartbeat"
+requires-python = ">=3.11"
+dependencies = []
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/naip"]

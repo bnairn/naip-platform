@@ -12,6 +12,7 @@ exclude-newer-span = "P7D"
 
 [manifest]
 members = [
+    "naip-alerts",
     "naip-cost",
     "naip-evals",
     "naip-llm",
@@ -425,6 +426,11 @@ wheels = [
 ]
 
 [[package]]
+name = "naip-alerts"
+version = "0.1.0"
+source = { editable = "packages/naip-alerts" }
+
+[[package]]
 name = "naip-cost"
 version = "0.2.0"
 source = { editable = "packages/naip-cost" }
@@ -486,6 +492,7 @@ name = "naip-platform"
 version = "0.0.0"
 source = { virtual = "." }
 dependencies = [
+    { name = "naip-alerts" },
     { name = "naip-cost" },
     { name = "naip-evals" },
     { name = "naip-llm", extra = ["openai"] },
@@ -500,6 +507,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
+    { name = "naip-alerts", editable = "packages/naip-alerts" },
     { name = "naip-cost", editable = "packages/naip-cost" },
     { name = "naip-evals", editable = "packages/naip-evals" },
     { name = "naip-llm", extras = ["openai"], editable = "packages/naip-llm" },

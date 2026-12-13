@@ -10,6 +10,9 @@ dependencies = [
     "naip-obs @ https://github.com/bnairn/naip-platform/archive/refs/tags/naip-obs-v{{ naip_obs }}.tar.gz#subdirectory=packages/naip-obs",
     "naip-cost @ https://github.com/bnairn/naip-platform/archive/refs/tags/naip-cost-v{{ naip_cost }}.tar.gz#subdirectory=packages/naip-cost",
     "naip-llm{% if kind == 'personal' %}[openai]{% endif %} @ https://github.com/bnairn/naip-platform/archive/refs/tags/naip-llm-v{{ naip_llm }}.tar.gz#subdirectory=packages/naip-llm",
+{% if alerts %}
+    "naip-alerts @ https://github.com/bnairn/naip-platform/archive/refs/tags/naip-alerts-v{{ naip_alerts }}.tar.gz#subdirectory=packages/naip-alerts",
+{% endif %}
 ]
 
 [dependency-groups]

@@ -2,6 +2,10 @@
 
 Each run is a naip-obs RunContext, so success or failure, duration, model calls and cost show up on the
 dashboards without extra code. Add jobs to JOBS.
+{% if alerts %}
+`NAIP_HEARTBEAT_URL` is a dead-man's switch (Healthchecks.io, Better Stack, or any webhook). Leave it
+unset and the ping is a no-op. A failed job pages through `AlertManager.from_env()` when a channel is set.
+{% endif %}
 """
 
 from __future__ import annotations
@@ -10,6 +14,9 @@ import logging
 import sys
 
 from naip import obs
+{% if alerts %}
+from naip.alerts import AlertManager, HeartbeatClient, Severity
+{% endif %}
 
 from {{ package }}.app import llm
 
@@ -27,11 +34,35 @@ JOBS = {"daily": daily}
 def main(argv: list[str] | None = None) -> None:
     name = (argv if argv is not None else sys.argv[1:] or ["daily"])[0]
     obs.configure(service=f"{{ app_slug }}-{name}")
+{% if alerts %}
+    beat = HeartbeatClient.from_env()
+{% endif %}
     try:
-        with obs.RunContext(name, tags=["job"]):
+        with obs.RunContext(name, tags=["job"]){% if alerts %}, beat.track(){% endif %}:
             JOBS[name]()
+{% if alerts %}
+    except Exception:
+        _page_job_failure(name)
+        raise
+{% endif %}
     finally:
         obs.flush()
+
+
+{% if alerts %}
+def _page_job_failure(name: str) -> None:
+    """Critical page. The title is the job name; message text stays off the wire."""
+    try:
+        AlertManager.from_env().send(
+            f"job-{name}",
+            title=f"{{ app_slug }} {name} failed",
+            severity=Severity.CRITICAL,
+            service="{{ app_slug }}",
+            tags=("job",),
+        )
+    except Exception:
+        log.warning("alert page failed for %s", name)
+{% endif %}
 
 
 if __name__ == "__main__":
