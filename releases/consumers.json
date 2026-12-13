@@ -1,0 +1,20 @@
+{
+  "note": "Downstream apps that pin naip-* from GitHub tags. Add a row when an app onboards (for example n886b-digital-twin or swon): repo is owner/name, pyproject is the file to edit, base is the pull request base branch.",
+  "consumers": [
+    {
+      "repo": "bnairn/companion",
+      "pyproject": "api/pyproject.toml",
+      "base": "main"
+    },
+    {
+      "repo": "bnairn/workgraph",
+      "pyproject": "pyproject.toml",
+      "base": "main"
+    },
+    {
+      "repo": "bnairn/chief-of-staff",
+      "pyproject": "pyproject.toml",
+      "base": "main"
+    }
+  ]
+}

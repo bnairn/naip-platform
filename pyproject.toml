@@ -26,4 +26,7 @@ line-length = 120
 target-version = "py311"
 
 [tool.ruff.lint.isort]
-known-first-party = ["naip"]
+known-first-party = ["naip", "scripts"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
