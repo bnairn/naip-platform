@@ -3,36 +3,60 @@
 # NAIP_RELEASE_PAT is a fine-grained PAT with contents: write and pull requests: write
 # on the consumer repos. When it is unset this workflow logs a notice and succeeds,
 # so a missing secret never fails the release that already tagged.
+#
+# Every inputs.* name is declared on both triggers. GitHub validates each trigger
+# separately, and a name that exists on only one of them fails the caller at
+# workflow validation, before any job starts.
 name: Propagate pins
 
 on:
   workflow_call:
     inputs:
       releases:
-        description: "JSON list of {package, version, tag, path} from detect-releases"
-        required: true
-        type: string
-      dry_run:
-        description: "Show the pyproject diff and skip push and pull requests"
-        type: boolean
-        default: false
-      repos:
-        description: "Comma-separated owner/name subset (empty = every consumer)"
+        description: "JSON list of {package, version, tag, path}. Empty when package and tag are set."
+        required: false
         type: string
         default: ""
+      package:
+        description: "Package to propagate (for example naip-llm). Empty when releases is set."
+        required: false
+        type: string
+        default: ""
+      tag:
+        description: "Release tag (for example naip-llm-v0.2.2). Empty when releases is set."
+        required: false
+        type: string
+        default: ""
+      repos:
+        description: "Comma-separated owner/name subset (empty = every consumer)"
+        required: false
+        type: string
+        default: ""
+      dry_run:
+        description: "Show the pyproject diff and skip push and pull requests"
+        required: false
+        type: boolean
+        default: false
     secrets:
       NAIP_RELEASE_PAT:
         required: false
   workflow_dispatch:
     inputs:
+      releases:
+        description: "JSON list of {package, version, tag, path}. Empty when package and tag are set."
+        required: false
+        type: string
+        default: ""
       package:
-        description: "Package to propagate (for example naip-llm)"
-        required: true
+        description: "Package to propagate (for example naip-llm). Empty when releases is set."
+        required: false
         type: string
+        default: ""
       tag:
-        description: "Release tag (for example naip-llm-v0.2.2)"
-        required: true
+        description: "Release tag (for example naip-llm-v0.2.2). Empty when releases is set."
+        required: false
         type: string
+        default: ""
       repos:
         description: "Comma-separated owner/name subset (empty = every consumer)"
         required: false
@@ -40,6 +64,7 @@ on:
         default: ""
       dry_run:
         description: "Show the pyproject diff and skip push and pull requests"
+        required: false
         type: boolean
         default: false
 
