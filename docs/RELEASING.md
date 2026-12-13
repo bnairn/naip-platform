@@ -23,7 +23,10 @@ Running the workflow again on a commit whose versions are already tagged does no
 second GitHub Release.
 
 `workflow_dispatch` with **dry run** runs the tests and prints the untagged list, and does not tag or
-open pull requests.
+open pull requests. Dry run off (the default) tags every package that still has no tag. The path
+filter applies only to `push`, so **Actions → Release → Run workflow** works on current `main` even
+when that click did not change a `pyproject.toml`. Use it to publish a release whose push failed
+before the tag was created (for example `naip-alerts-v0.1.0`).
 
 Current versions that already have tags (`naip-obs-v0.5.0`, `naip-cost-v0.2.0`, `naip-llm-v0.2.2`,
 `naip-evals-v0.1.0`, and the older tags) are left alone. Merging this workflow does not retag them.
@@ -37,6 +40,8 @@ Current versions that already have tags (`naip-obs-v0.5.0`, `naip-cost-v0.2.0`, 
 | `bnairn/companion` | `api/pyproject.toml` |
 | `bnairn/workgraph` | `pyproject.toml` |
 | `bnairn/chief-of-staff` | `pyproject.toml` |
+| `bnairn/n886b-digital-twin` | `pyproject.toml` |
+| `bnairn/swon` | `pyproject.toml` |
 
 For each consumer that pins a package from this release, the workflow clones the repo, updates the pin,
 runs `uv lock` in the directory that holds that `pyproject.toml`, and opens or updates a pull request
@@ -64,10 +69,10 @@ The manifest is the allowlist. A repo that is not listed there is not cloned.
 
 ### Add a consumer
 
-When `n886b-digital-twin`, `swon`, or another app starts pinning naip tags, add a row:
+When another app starts pinning naip tags, add a row:
 
 ```json
-{ "repo": "bnairn/swon", "pyproject": "pyproject.toml", "base": "main" }
+{ "repo": "bnairn/another-app", "pyproject": "pyproject.toml", "base": "main" }
 ```
 
 Use the path of the `pyproject.toml` that contains the pin (`api/pyproject.toml` for an app whose
@@ -83,7 +88,7 @@ tagging still runs. Pin propagation logs a notice and exits successfully.
 
 1. GitHub → **Settings** → **Developer settings** → **Personal access tokens** → **Fine-grained tokens** → **Generate new token**.
 2. Resource owner: `bnairn`.
-3. Repository access: **Only select repositories**, then `companion`, `workgraph`, and `chief-of-staff`. Add `n886b-digital-twin` and `swon` when they are in `releases/consumers.json`.
+3. Repository access: **Only select repositories**, then `companion`, `workgraph`, `chief-of-staff`, `n886b-digital-twin`, and `swon`.
 4. Permissions:
    - **Contents**: Read and write (push the `chore/bump-*` branch)
    - **Pull requests**: Read and write (open and update the PR)

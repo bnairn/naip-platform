@@ -16,8 +16,10 @@ on:
         type: boolean
         default: false
 
+# Job permissions cannot be broader than this. The release job needs contents: write
+# to push tags and publish GitHub Releases; other jobs narrow it back to read.
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: release-${{ github.repository }}
@@ -26,6 +28,8 @@ concurrency:
 jobs:
   test:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
       - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86  # v5
@@ -46,13 +50,16 @@ jobs:
       - name: Detect untagged packages
         id: detect
         run: python3 scripts/release.py detect-releases
+      # `inputs` does not exist on push. workflow_dispatch booleans are the strings
+      # true/false on github.event.inputs, which does exist for every event.
       - name: Dry run
-        if: github.event_name == 'workflow_dispatch' && inputs.dry_run && steps.detect.outputs.has_releases == 'true'
+        if: github.event_name == 'workflow_dispatch' && github.event.inputs.dry_run == 'true' && steps.detect.outputs.has_releases == 'true'
         env:
           RELEASES_JSON: ${{ steps.detect.outputs.releases }}
-        run: python3 -c 'import os; print("dry run: not tagging", os.environ["RELEASES_JSON"])'
+        run: |
+          python3 -c 'import os; print("dry run: not tagging", os.environ["RELEASES_JSON"])'
       - name: Tag and publish GitHub Releases
-        if: steps.detect.outputs.has_releases == 'true' && (github.event_name != 'workflow_dispatch' || inputs.dry_run == false)
+        if: steps.detect.outputs.has_releases == 'true' && github.event.inputs.dry_run != 'true'
         env:
           RELEASES_JSON: ${{ steps.detect.outputs.releases }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -60,7 +67,9 @@ jobs:
 
   propagate:
     needs: release
-    if: needs.release.outputs.has_releases == 'true' && (github.event_name != 'workflow_dispatch' || inputs.dry_run == false)
+    if: needs.release.outputs.has_releases == 'true' && github.event.inputs.dry_run != 'true'
+    permissions:
+      contents: read
     uses: ./.github/workflows/propagate-pins.yml
     with:
       releases: ${{ needs.release.outputs.releases }}
