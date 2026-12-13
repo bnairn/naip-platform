@@ -88,10 +88,20 @@ class AnthropicBackend:
 
 
 def _flatten(content: Any) -> Any:
-    """Anthropic-style text blocks -> plain string for chat-completions providers."""
-    if isinstance(content, list) and all(isinstance(b, dict) and b.get("type") == "text" for b in content):
+    """Anthropic-style text blocks -> plain string for chat-completions providers.
+
+    A list stays structured when any block is non-text or carries ``cache_control``
+    (Anthropic prompt caching). Joining those would drop the marker before the
+    request is sent. Text-only blocks without ``cache_control`` are still joined;
+    plain strings pass through unchanged.
+    """
+    if isinstance(content, list) and all(_is_uncached_text(b) for b in content):
         return "\n".join(b["text"] for b in content)
     return content
+
+
+def _is_uncached_text(block: Any) -> bool:
+    return isinstance(block, dict) and block.get("type") == "text" and "cache_control" not in block
 
 
 class OpenAIBackend:

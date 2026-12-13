@@ -290,3 +290,137 @@ def test_openai_no_max_tokens_and_soft_truncation():
     llm = LLM(OpenAIBackend(fake, name="openrouter"), "x-ai/grok-4.20", default_max_tokens=None)
     r = llm.call("chat", prompt="p", raise_on_truncation=False)
     assert r.text == "partial" and r.stop_reason == "length" and "max_tokens" not in fake.kw
+
+
+# ------------------------------------------------- prompt caching (cache_control)
+EPHEMERAL = {"type": "ephemeral"}
+
+
+def ostream(text="ok", cost=0.001):
+    return [NS(model="anthropic/claude-haiku-4-5", usage=None,
+               choices=[NS(delta=NS(content=text, refusal=None), finish_reason="stop")]),
+            NS(model="anthropic/claude-haiku-4-5",
+               usage=NS(prompt_tokens=1, completion_tokens=1, cost=cost), choices=[])]
+
+
+def sent_messages(*, stream, name="openrouter", model="anthropic/claude-haiku-4-5", **call):
+    """Messages actually handed to the OpenAI-compatible SDK (complete or stream)."""
+    fake = FakeOpenAI(ostream() if stream else oresp("ok"))
+    llm = LLM(OpenAIBackend(fake, name=name), model)
+    if stream:
+        list(llm.stream("chat", **call))
+        assert fake.kw["stream"] is True
+    else:
+        llm.call("chat", **call)
+        assert "stream" not in fake.kw
+    return fake.kw["messages"]
+
+
+@pytest.mark.parametrize("name", ["openrouter", "openai", "ollama"])
+@pytest.mark.parametrize("stream", [False, True])
+def test_cache_control_blocks_survive_openai_compatible_payload(name, stream):
+    """System and user blocks keep cache_control; that is what OpenRouter forwards to Anthropic."""
+    system = [
+        {"type": "text", "text": "You are Ari.", "cache_control": EPHEMERAL},
+        {"type": "text", "text": "Today is Sunday."},
+    ]
+    user = [
+        {"type": "text", "text": "earlier turn", "cache_control": {"type": "ephemeral"}},
+        {"type": "text", "text": "what should I do?"},
+    ]
+    msgs = sent_messages(stream=stream, name=name, system=system, messages=[{"role": "user", "content": user}])
+    assert msgs[0] == {"role": "system", "content": system}
+    assert msgs[1] == {"role": "user", "content": user}
+    assert msgs[0]["content"][0]["cache_control"] == EPHEMERAL
+    assert msgs[1]["content"][0]["cache_control"]["type"] == "ephemeral"
+
+    # Companion puts the cached system prompt in the messages list, not only via system=.
+    history = [
+        {"role": "system", "content": system},
+        {"role": "user", "content": user},
+    ]
+    assert sent_messages(stream=stream, name=name, messages=history) == history
+
+
+@pytest.mark.parametrize("stream", [False, True])
+def test_plain_strings_and_uncached_text_blocks_still_flatten(stream):
+    system = [{"type": "text", "text": "be brief"}, {"type": "text", "text": "be kind"}]
+    messages = [
+        {"role": "user", "content": "plain"},
+        {"role": "user", "content": [{"type": "text", "text": "only text"}]},
+        {"role": "assistant", "content": [{"type": "text", "text": "a"}, {"type": "text", "text": "b"}]},
+    ]
+    assert sent_messages(stream=stream, system=system, messages=messages) == [
+        {"role": "system", "content": "be brief\nbe kind"},
+        {"role": "user", "content": "plain"},
+        {"role": "user", "content": "only text"},
+        {"role": "assistant", "content": "a\nb"},
+    ]
+
+
+@pytest.mark.parametrize("stream", [False, True])
+def test_mixed_blocks_and_multiple_cache_breakpoints_stay_structured(stream):
+    mixed = [
+        {"type": "text", "text": "look", "cache_control": EPHEMERAL},
+        {"type": "image_url", "image_url": {"url": "https://example.invalid/a.png"}},
+    ]
+    breakpoints = [
+        {"type": "text", "text": "prefix", "cache_control": EPHEMERAL},
+        {"type": "text", "text": "middle"},
+        {"type": "text", "text": "suffix", "cache_control": {"type": "ephemeral", "ttl": "1h"}},
+    ]
+    # A non-dict neighbour must not be joined, and must not raise.
+    odd = [{"type": "text", "text": "hi"}, "bare"]
+    messages = [
+        {"role": "user", "content": mixed},
+        {"role": "user", "content": breakpoints},
+        {"role": "user", "content": odd},
+    ]
+    sent = sent_messages(stream=stream, messages=messages)
+    assert sent == messages
+    assert [b["cache_control"] for b in sent[1]["content"] if "cache_control" in b] == [
+        EPHEMERAL, {"type": "ephemeral", "ttl": "1h"}]
+
+
+@pytest.mark.parametrize("stream", [False, True])
+def test_empty_content_and_cached_empty_text(stream):
+    cached_empty = [{"type": "text", "text": "", "cache_control": EPHEMERAL}]
+    messages = [
+        {"role": "user", "content": ""},
+        {"role": "user", "content": []},
+        {"role": "user", "content": [{"type": "text", "text": ""}]},
+        {"role": "user", "content": None},
+        {"role": "user", "content": cached_empty},
+    ]
+    assert sent_messages(stream=stream, messages=messages) == [
+        {"role": "user", "content": ""},
+        {"role": "user", "content": ""},          # empty text-only list still joins to ""
+        {"role": "user", "content": ""},
+        {"role": "user", "content": None},
+        {"role": "user", "content": cached_empty},
+    ]
+    # Falsy system is omitted entirely (unchanged); an empty cached block is not.
+    assert sent_messages(stream=stream, system="", messages=[{"role": "user", "content": "hi"}]) == [
+        {"role": "user", "content": "hi"}]
+    assert sent_messages(stream=stream, system=[], messages=[{"role": "user", "content": "hi"}]) == [
+        {"role": "user", "content": "hi"}]
+
+
+@pytest.mark.parametrize("stream", [False, True])
+def test_anthropic_backend_passes_cache_control_through(stream):
+    system = [{"type": "text", "text": "sys", "cache_control": EPHEMERAL}]
+    messages = [{"role": "user", "content": [
+        {"type": "text", "text": "hi", "cache_control": {"type": "ephemeral"}},
+        {"type": "text", "text": "there"},
+    ]}]
+    if stream:
+        fake = FakeAnthropicStream([FakeStreamCM(["ok"], amsg("ok"))])
+        llm = LLM(AnthropicBackend(fake, server_fallback=False), "claude-opus-5-5")
+        assert list(llm.stream("chat", system=system, messages=messages)) == ["ok"]
+    else:
+        llm, fake = make([amsg("ok")])
+        llm.call("chat", system=system, messages=messages)
+    assert fake.calls[0]["system"] == system
+    assert fake.calls[0]["messages"] == messages
+    assert fake.calls[0]["system"][0]["cache_control"] == EPHEMERAL
+    assert fake.calls[0]["messages"][0]["content"][0]["cache_control"]["type"] == "ephemeral"

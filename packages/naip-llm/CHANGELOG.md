@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.2 (2026-12-13)
+- OpenAI-compatible backends keep content-block lists that carry `cache_control` or a non-text block, so
+  Anthropic prompt-caching markers reach the provider on both `call` and `stream`. Plain strings and
+  text-only blocks without `cache_control` are still joined into one string.
+
 ## 0.2.1 (2026-12-11)
 - `default_max_tokens=None`: OpenAI-compatible backends then send no `max_tokens` (provider default);
   Anthropic still sends 16000.
