@@ -22,6 +22,9 @@ uv run --env-file .env python -m {{ package }}.jobs daily
 - **`naip.obs`**: JSON logs with trace IDs, Langfuse traces (metadata only), one health event per request,
   job run and model call to the Grafana dashboards (numbers only).
 - **CI** on every PR{% if deploy == 'cloudrun' %}, and **deploy on merge** to Cloud Run (keyless){% endif %}.
+{% if evals %}
+- **`naip.evals`**: regression gates in `tests/test_evals.py` (prompt cache, routing, cost, output). They use a fake model, so CI spends nothing.
+{% endif %}
 {% if deploy == 'cloudrun' %}
 ## First deploy
 

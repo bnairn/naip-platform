@@ -13,7 +13,14 @@ dependencies = [
 ]
 
 [dependency-groups]
-dev = ["pytest>=8", "ruff>=0.8", "httpx>=0.27"]
+dev = [
+    "pytest>=8",
+    "ruff>=0.8",
+    "httpx>=0.27",
+{% if evals %}
+    "naip-evals @ https://github.com/bnairn/naip-platform/archive/refs/tags/naip-evals-v{{ naip_evals }}.tar.gz#subdirectory=packages/naip-evals",
+{% endif %}
+]
 
 [build-system]
 requires = ["hatchling"]

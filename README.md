@@ -5,16 +5,18 @@ versioned packages. Plan: `AI-PLATFORM-COMPONENT-PLAN.md` and the PRDs in `platf
 
 | Package | What | Version |
 |---|---|---|
-| [`naip-obs`](packages/naip-obs) | Structured logs, OpenTelemetry traces, LLM spans with tokens and cost; Langfuse via OTLP | 0.2.0 |
-| [`naip-cost`](packages/naip-cost) | The one dated price table, usage normalisation, cost ledger with attribution, budget guard | 0.1.0 |
+| [`naip-obs`](packages/naip-obs) | Structured logs, OpenTelemetry traces, LLM spans with tokens and cost; Langfuse via OTLP | 0.5.0 |
+| [`naip-cost`](packages/naip-cost) | The one dated price table, usage normalisation, cost ledger with attribution, budget guard | 0.2.0 |
+| [`naip-llm`](packages/naip-llm) | One client for every app: Anthropic or OpenRouter/OpenAI, fallbacks, guardrails, cost | 0.2.2 |
+| [`naip-evals`](packages/naip-evals) | CI regression checks: prompt cache, routing, cost, latency, tools, output | 0.1.0 |
 
 ## Install in an app
 
 Pin tags (no git needed in the image). Install naip-cost alongside naip-obs to get cost on LLM spans:
 
 ```
-naip-obs @ https://github.com/bnairn/naip-platform/archive/refs/tags/naip-obs-v0.2.0.tar.gz#subdirectory=packages/naip-obs
-naip-cost @ https://github.com/bnairn/naip-platform/archive/refs/tags/naip-cost-v0.1.0.tar.gz#subdirectory=packages/naip-cost
+naip-obs @ https://github.com/bnairn/naip-platform/archive/refs/tags/naip-obs-v0.5.0.tar.gz#subdirectory=packages/naip-obs
+naip-cost @ https://github.com/bnairn/naip-platform/archive/refs/tags/naip-cost-v0.2.0.tar.gz#subdirectory=packages/naip-cost
 ```
 
 ## naip-obs in 30 seconds
@@ -93,13 +95,29 @@ Policy: work apps call Anthropic directly; personal apps and non-Anthropic model
 per-app key that has its own spending limit. Errors: `TruncatedResponse`, `Refused`, `InvalidOutput`,
 `ModelUnavailable` (all `LLMError`); `naip.cost.BudgetExceeded` when a budget guard is set.
 
-Install in an app (pin all three tags):
+Install in an app (pin the runtime tags, and naip-evals in the dev group):
 
 ```
-naip-obs  @ https://github.com/bnairn/naip-platform/archive/refs/tags/naip-obs-v0.4.0.tar.gz#subdirectory=packages/naip-obs
+naip-obs  @ https://github.com/bnairn/naip-platform/archive/refs/tags/naip-obs-v0.5.0.tar.gz#subdirectory=packages/naip-obs
 naip-cost @ https://github.com/bnairn/naip-platform/archive/refs/tags/naip-cost-v0.2.0.tar.gz#subdirectory=packages/naip-cost
 naip-llm  @ https://github.com/bnairn/naip-platform/archive/refs/tags/naip-llm-v0.2.2.tar.gz#subdirectory=packages/naip-llm
+naip-evals @ https://github.com/bnairn/naip-platform/archive/refs/tags/naip-evals-v0.1.0.tar.gz#subdirectory=packages/naip-evals
 ```
+
+## naip-evals: CI gates with no API spend
+
+```python
+from naip.evals import EvalCase, EvalSuite, Contains, HasCacheControl, MaxCostUsd
+
+report = EvalSuite([
+    EvalCase("cache", input=payload, target=send, checks=[HasCacheControl(cache_type="ephemeral")]),
+    EvalCase("budget", input=payload, target=send, checks=[MaxCostUsd(0.05), Contains("ok")]),
+]).run()
+report.assert_passed()       # AssertionError prints a markdown report; pytest goes red
+```
+
+`RecordingClient` stands in for the provider SDK so a test can assert that `cache_control` blocks survived
+the request (the companion#133 regression) without calling a model. Details: [`packages/naip-evals`](packages/naip-evals).
 
 ## New app from the template
 
@@ -109,6 +127,7 @@ cd my-app && uv sync && uv run pytest -q
 ```
 
 You get a FastAPI service and a scheduled job, already wired to naip-obs (logs, traces, dashboard events),
-naip-cost and naip-llm (work apps: Anthropic directly; personal apps: OpenRouter), CI, and, for Cloud Run,
+naip-cost and naip-llm (work apps: Anthropic directly; personal apps: OpenRouter), naip-evals regression
+gates in CI, and, for Cloud Run,
 keyless deploy-on-merge plus `infra/setup.sh` for the one-time setup. `uvx copier update --trust` inside an
 app pulls later template changes.

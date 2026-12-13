@@ -1,0 +1,24 @@
+"""Offline regression gate. No network and no API spend."""
+
+from naip.evals import Contains, EvalCase, EvalSuite, MaxCostUsd, MaxTokens
+from naip.llm import LLM, Raw
+
+from {{ package }} import app as app_module
+
+
+class FakeBackend:
+    name = "fake"
+
+    def complete(self, *, model, **_):
+        return Raw("42", None, "ok", "end_turn", {"input_tokens": 10, "output_tokens": 2}, model, cost_usd=0.0)
+
+
+def test_ask_stays_within_policy(monkeypatch):
+    monkeypatch.setattr(app_module, "_llm", LLM(FakeBackend(), "{{ llm_model }}"))
+
+    def ask():
+        return app_module.llm().call("ask", prompt="6 x 7?", max_tokens=2000)
+
+    EvalSuite([
+        EvalCase("ask", target=ask, checks=[Contains("42"), MaxTokens(100), MaxCostUsd(0.01)]),
+    ]).run().assert_passed()
