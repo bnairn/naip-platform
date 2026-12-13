@@ -1,5 +1,11 @@
 # naip-cost changelog
 
+## Unreleased
+- Fix: Claude Haiku 5.5 prompts over 100K tokens were priced at the short-prompt rate ($0.10/$0.50 per
+  MTok) instead of $0.50/$2.50, so `compute_cost()`, ledger entries, traces and `cost_usd` guards reported a
+  fifth of the real cost. `ModelPrice` takes an optional `LongContextTier` (threshold and prices);
+  `compute_cost()` uses it when the prompt (input + cache read + cache writes) is over the threshold.
+
 ## 0.2.0 (2026-12-11)
 - `Ledger.record(..., cost_usd=None)`: record a provider-reported charge instead of the price-table cost.
 

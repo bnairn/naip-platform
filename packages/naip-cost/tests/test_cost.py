@@ -45,6 +45,29 @@ def test_every_model_our_apps_use_is_priced():
     assert price_for("anthropic/claude-opus-5-5") is MODEL_PRICES["claude-opus-5-5"]
 
 
+def test_haiku_5_5_long_prompts_use_the_long_context_rate():
+    # Up to 100K prompt tokens: $0.10 in; beyond: $0.50 in, $2.50 out (issue #7)
+    assert compute_cost("claude-haiku-5-5", input_tokens=150_000) == pytest.approx(0.075)
+    assert compute_cost("claude-haiku-5-5", input_tokens=50_000) == pytest.approx(0.005)
+    assert compute_cost("claude-haiku-5-5", input_tokens=100_000) == pytest.approx(0.01)       # at the threshold
+    assert compute_cost("claude-haiku-5-5", input_tokens=150_000, output_tokens=1_000) == pytest.approx(0.0775)
+    assert compute_cost("anthropic/claude-haiku-5-5", input_tokens=150_000) == pytest.approx(0.075)
+
+
+def test_long_context_threshold_counts_cached_prompt_tokens():
+    # 10K uncached + 80K cache read + 20K 5m write = 110K prompt -> long tier: read 0.05, write 0.625
+    u = {"input_tokens": 10_000, "output_tokens": 100, "cache_read_input_tokens": 80_000,
+         "cache_creation_input_tokens": 20_000}
+    expected = (10_000 * 0.50 + 100 * 2.50 + 80_000 * 0.05 + 20_000 * 0.625) / 1e6
+    assert compute_cost("claude-haiku-5-5", u) == pytest.approx(expected)
+
+
+def test_models_without_a_long_context_tier_are_unchanged():
+    p = price_for("claude-sonnet-5-5")
+    assert p.long_context is None and p.for_prompt(1_000_000) is p
+    assert compute_cost("claude-sonnet-5-5", input_tokens=500_000) == pytest.approx(1.0)
+
+
 def test_ledger_summary_groups_and_totals(tmp_path):
     for sink in ("memory", "jsonl"):
         led = Ledger(sink=sink, path=tmp_path / f"{sink}.jsonl", app="cos")
@@ -53,8 +76,8 @@ def test_ledger_summary_groups_and_totals(tmp_path):
         led.record("claude-haiku-5-5", {"input_tokens": 1_000_000}, feature="prep")
         rows = {r["feature"]: r for r in led.summary(group_by=["app", "feature"])}
         assert rows["chat"]["calls"] == 2 and rows["chat"]["cost_usd"] == pytest.approx(4.0 + 2.0)
-        assert rows["prep"]["cost_usd"] == pytest.approx(0.10)
-        assert led.spent(feature="prep") == pytest.approx(0.10)
+        assert rows["prep"]["cost_usd"] == pytest.approx(0.50)            # 1M-token prompt: long-context rate
+        assert led.spent(feature="prep") == pytest.approx(0.50)
 
 
 def test_budget_guard_soft_then_hard():

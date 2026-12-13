@@ -11,9 +11,9 @@
 """
 
 from naip.cost.ledger import BudgetExceeded, BudgetGuard, Entry, Ledger
-from naip.cost.pricing import MODEL_PRICES, PRICES_AS_OF, ModelPrice, price_for
+from naip.cost.pricing import MODEL_PRICES, PRICES_AS_OF, LongContextTier, ModelPrice, price_for
 from naip.cost.usage import Usage, compute_cost, normalize_usage
 
-__all__ = ["MODEL_PRICES", "PRICES_AS_OF", "BudgetExceeded", "BudgetGuard", "Entry", "Ledger", "ModelPrice", "Usage",
-           "compute_cost", "normalize_usage", "price_for"]
+__all__ = ["MODEL_PRICES", "PRICES_AS_OF", "BudgetExceeded", "BudgetGuard", "Entry", "Ledger", "LongContextTier",
+           "ModelPrice", "Usage", "compute_cost", "normalize_usage", "price_for"]
 __version__ = "0.2.0"
