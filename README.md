@@ -56,8 +56,11 @@ with ledger.budget(daily_usd=10, on_soft=warn):             # BudgetExceeded at 
 
 ```bash
 export UV_PROJECT_ENVIRONMENT=~/.venvs/naip-platform   # keep the venv outside iCloud (see below)
-uv sync && uv run ruff check . && uv run pytest
+uv sync --locked && uv run --locked ruff check . && uv run --locked pytest
 ```
+
+CI runs the same `--locked` commands, so it fails when `uv.lock` is out of date. After changing a
+package's dependencies or version, run `uv lock` and commit `uv.lock`.
 
 macOS + iCloud Drive: iCloud marks files in `.venv` as hidden and Python 3.13 skips hidden `.pth` files, so the
 editable install isn't importable. Fix with `chflags nohidden .venv/lib/python*/site-packages/*.pth`, or keep the
