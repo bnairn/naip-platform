@@ -72,6 +72,7 @@ def compute_cost(model: str, usage: Any = None, **tokens: int) -> float:
             _warned.add(model)
             log.warning("naip.cost: no price for model %r; cost recorded as 0", model)
         return 0.0
+    p = p.for_prompt(u.total_input)
     total = (u.input_tokens * p.input + u.output_tokens * p.output + u.cache_read_tokens * p.read
              + u.cache_write_5m_tokens * p.write_5m + u.cache_write_1h_tokens * p.write_1h)
     return round(total / 1_000_000, 8)

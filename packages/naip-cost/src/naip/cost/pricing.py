@@ -3,6 +3,11 @@
 Source: Anthropic list prices from the claude-api skill (cached 2026-11-03); OpenAI embedding prices.
 Cache tiers: reads default to 0.1x input, 5-minute writes to 1.25x input and 1-hour writes to 2x input,
 unless a model lists its own cache-read rate (newer models price reads separately).
+
+Long-context tiers: a model may charge more once a prompt is over a token threshold (Haiku 5.5: $0.10/$0.50
+up to 100K prompt tokens, $0.50/$2.50 beyond, from the same source). The prompt size is input + cache read +
+cache writes, and above the threshold every token of the call is billed at the tier's rates. Cache rates in
+the tier use the same multipliers on the tier's input price unless the tier lists its own cache-read rate.
 """
 
 from __future__ import annotations
@@ -13,11 +18,27 @@ PRICES_AS_OF = "2026-11-03"
 
 
 @dataclass(frozen=True)
+class LongContextTier:
+    threshold: int                    # prompt tokens; the tier applies to prompts strictly over this
+    input: float
+    output: float
+    cache_read: float | None = None   # None: 0.1 x the tier's input
+
+
+@dataclass(frozen=True)
 class ModelPrice:
     input: float
     output: float
     cache_read: float | None = None   # None: 0.1 x input
     note: str = ""
+    long_context: LongContextTier | None = None
+
+    def for_prompt(self, prompt_tokens: int) -> ModelPrice:
+        """The prices that apply to a call whose prompt (input + cache read + cache writes) is this size."""
+        lc = self.long_context
+        if lc is None or prompt_tokens <= lc.threshold:
+            return self
+        return ModelPrice(lc.input, lc.output, lc.cache_read, note=self.note)
 
     @property
     def read(self) -> float:
@@ -45,7 +66,8 @@ MODEL_PRICES: dict[str, ModelPrice] = {
     "claude-sonnet-5-5": ModelPrice(2.00, 10.00, 0.10),
     "claude-sonnet-5": ModelPrice(2.00, 10.00),
     "claude-sonnet-4-6": ModelPrice(3.00, 15.00),
-    "claude-haiku-5-5": ModelPrice(0.10, 0.50, note="up to 100K-token prompts ($0.50/$2.50 beyond)"),
+    "claude-haiku-5-5": ModelPrice(0.10, 0.50, note="up to 100K-token prompts ($0.50/$2.50 beyond)",
+                                   long_context=LongContextTier(100_000, 0.50, 2.50)),
     "claude-haiku-4-5": ModelPrice(1.00, 5.00),
     # OpenAI embeddings (input only)
     "text-embedding-3-small": ModelPrice(0.02, 0.0),
