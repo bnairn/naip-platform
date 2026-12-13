@@ -12,7 +12,8 @@ Each package under `packages/naip-*` is versioned on its own. The version in
 
 `.github/workflows/release.yml` runs on that push when a package `pyproject.toml` changed:
 
-1. `uv sync`, `ruff`, and `pytest`. A failing check does not get a tag.
+1. `uv sync --locked`, `ruff`, and `pytest`. A failing check does not get a tag. `--locked` fails when
+   `uv.lock` is out of date, so run `uv lock` after the version bump and commit `uv.lock` with it.
 2. `scripts/release.py detect-releases` lists packages whose `<pkg>-v<version>` tag is not on origin yet.
 3. For each untagged package it creates the lightweight tag on that commit and publishes a GitHub Release.
    The release notes are the matching changelog section. A missing section becomes a one-line note and the
