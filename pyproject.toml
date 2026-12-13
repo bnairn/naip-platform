@@ -3,12 +3,13 @@ name = "naip-platform"
 version = "0.0.0"
 description = "Nairn AI Projects: shared, versioned building blocks for every app (uv workspace)"
 requires-python = ">=3.11"
-dependencies = ["naip-obs", "naip-cost", "naip-llm[openai]"]
+dependencies = ["naip-obs", "naip-cost", "naip-llm[openai]", "naip-evals"]
 
 [tool.uv.sources]
 naip-obs = { workspace = true }
 naip-cost = { workspace = true }
 naip-llm = { workspace = true }
+naip-evals = { workspace = true }
 
 [tool.uv.workspace]
 members = ["packages/*"]
