@@ -151,7 +151,7 @@ Details: [`packages/naip-alerts`](packages/naip-alerts).
 
 ```bash
 uvx copier copy --trust gh:bnairn/naip-platform my-app     # answers: name, work/personal, model, deploy
-cd my-app && uv sync && uv run pytest -q
+cd my-app && uv sync --locked && uv run pytest -q   # copier ran `uv lock`; commit uv.lock with the app
 ```
 
 You get a FastAPI service and a scheduled job, already wired to naip-obs (logs, traces, dashboard events),

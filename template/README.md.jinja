@@ -9,7 +9,7 @@ dashboards, and one way to call a model come with it.
 
 ```bash
 cp .env.example .env        # fill in the model key ({% if kind == 'work' %}or run `ant auth login`{% else %}OpenRouter{% endif %})
-uv sync
+uv sync --locked            # installs exactly what uv.lock pins; CI, deploy and the image do the same
 uv run pytest -q
 uv run --env-file .env uvicorn {{ package }}.app:app --reload
 uv run --env-file .env python -m {{ package }}.jobs daily
@@ -39,3 +39,4 @@ uv run --env-file .env python -m {{ package }}.jobs daily
 ## Update the platform
 
 `uvx copier update --trust` pulls template changes; bump the `naip-*` tags in `pyproject.toml` for library fixes.
+After any dependency change, run `uv lock` and commit `uv.lock` with it: CI fails when the lock is stale.

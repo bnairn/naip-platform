@@ -2,6 +2,10 @@
 _subdirectory: template
 _min_copier_version: "9.0"
 _answers_file: .copier-answers.yml
+# Write uv.lock after generating (and after `copier update`), so CI, deploy and the Dockerfile can use
+# --locked (H3). Commit it with the app. uv is already there: the template is run with uvx.
+_tasks:
+  - "uv lock"
 
 app_name:
   type: str

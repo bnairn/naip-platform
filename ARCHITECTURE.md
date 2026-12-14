@@ -253,9 +253,11 @@ A generated app (`requires-python >= 3.13`, its own `exclude-newer = "7 days"`) 
   Workload Identity Federation login, image build and push to Artifact Registry, `gcloud run deploy` and
   `gcloud run jobs update`) and `infra/setup.sh` for the one-time GCP setup.
 - `Dockerfile`, `.env.example`, `README.md`, `CLAUDE.md`, `.copier-answers.yml`.
+- `uv.lock`: copier's `_tasks` runs `uv lock` in the new app after `copy` and `update`. The generated CI,
+  deploy and Dockerfile (`ghcr.io/astral-sh/uv:0.13.10`, `uv sync --locked --no-dev --no-editable`) install
+  from it with `--locked`, so a missing or stale lock fails the build (H3, #20).
 
-No test renders the template. The template's CI and deploy run plain `uv sync` and the template ships no
-`uv.lock` (#20).
+No test renders the template.
 
 ## Dashboards and uptime
 
