@@ -199,7 +199,8 @@ merge to main touching packages/naip-*/pyproject.toml
        release:  scripts/release.py detect-releases        (versions with no <pkg>-v<version> tag on origin)
                  scripts/release.py cut-releases           (lightweight tag + GitHub Release from CHANGELOG.md)
        propagate (if anything was tagged):
-                 propagate-pins.yml → scripts/release.py propagate
+                 propagate-pins.yml mints a GitHub App installation token, then
+                 scripts/release.py propagate
                    for each repo in releases/consumers.json that pins the package:
                    clone, rewrite the pin, uv lock, push chore/bump-<pkg>-<version>, open/update a PR
 ```
@@ -218,14 +219,17 @@ merge to main touching packages/naip-*/pyproject.toml
 - `releases/consumers.json` is the allowlist of downstream repos and the `pyproject.toml` to edit in each:
   companion (`api/pyproject.toml`), workgraph, chief-of-staff, n886b-digital-twin, swon. A repo not listed is
   never cloned.
-- `propagate-pins.yml` needs the `NAIP_RELEASE_PAT` secret (a fine-grained PAT on the consumer repos). Without
-  it, it logs a notice and succeeds, so tagging still completes.
+- `propagate-pins.yml` mints a short-lived GitHub App installation token from `NAIP_APP_ID` and
+  `NAIP_APP_PRIVATE_KEY` (`actions/create-github-app-token`, pinned by SHA). The token is scoped to the
+  repos in `releases/consumers.json`, with contents write and pull requests write, and is revoked when
+  the job ends. Without either secret it logs a notice and succeeds, so tagging still completes.
 - The template's pins in `copier.yml` (`naip_obs`, `naip_cost`, ...) are not touched by either workflow; they are
   bumped by hand with the README tables and `docs/RELEASING.md` (CLAUDE.md lists every place).
 - `tests/test_release.py` covers `scripts/release.py` (pin rewriting, detection, changelog extraction, tagging
-  idempotence); `tests/test_verify.py` covers each `scripts/verify.py` failure and runs it on this checkout;
-  `tests/test_workflows.py` checks that `release.yml` and `propagate-pins.yml` pass GitHub's
-  validation rules and runs `uptime.yml`'s shell against a fake curl.
+  idempotence, and the installation-token askpass); `tests/test_verify.py` covers each `scripts/verify.py`
+  failure and runs it on this checkout; `tests/test_workflows.py` checks that `release.yml` and
+  `propagate-pins.yml` pass GitHub's validation rules, that the app token's repository list matches
+  `consumers.json`, and runs `uptime.yml`'s shell against a fake curl.
 
 ## The app template
 

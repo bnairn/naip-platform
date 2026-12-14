@@ -569,6 +569,69 @@ def test_bump_pin_cli_inplace(tmp_path: Path, capsys: pytest.CaptureFixture[str]
     assert capsys.readouterr().out.strip() == "changed=false"
 
 
+def test_askpass_prints_the_installation_token(tmp_path: Path) -> None:
+    path = rel.write_askpass(tmp_path)
+    text = path.read_text(encoding="utf-8")
+    assert "NAIP_APP_TOKEN" in text
+    assert "NAIP_RELEASE_PAT" not in text
+    assert path.stat().st_mode & 0o777 == 0o700
+    env = os.environ.copy()
+    env["NAIP_APP_TOKEN"] = "fake-key"
+    user = subprocess.run(
+        [str(path), "Username for 'https://github.com':"],
+        check=True,
+        capture_output=True,
+        text=True,
+        env=env,
+    )
+    assert user.stdout == "x-access-token\n"
+    password = subprocess.run([str(path), "Password:"], check=True, capture_output=True, text=True, env=env)
+    assert password.stdout == "fake-key\n"
+
+
+def test_propagate_env_replaces_the_job_token(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("GITHUB_TOKEN", "job-token")
+    monkeypatch.setenv("GH_TOKEN", "job-token")
+    monkeypatch.setenv("NAIP_RELEASE_PAT", "fake-key")
+    env = rel.propagate_env("app-token", rel.write_askpass(tmp_path))
+    assert env["NAIP_APP_TOKEN"] == "app-token"
+    assert env["GH_TOKEN"] == "app-token"
+    assert env["GITHUB_TOKEN"] == "app-token"
+    assert "NAIP_RELEASE_PAT" not in env
+    assert env["GIT_ASKPASS"].endswith("git-askpass.sh")
+    assert env["GIT_TERMINAL_PROMPT"] == "0"
+
+
+def test_propagate_rejects_a_blank_token(tmp_path: Path) -> None:
+    with pytest.raises(RuntimeError, match="NAIP_APP_TOKEN is empty"):
+        rel.propagate(
+            tmp_path,
+            [],
+            consumers_path=tmp_path / "consumers.json",
+            repos=None,
+            dry_run=True,
+            token=" \n",
+        )
+
+
+def test_propagate_cli_reads_the_installation_token(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.delenv("NAIP_APP_TOKEN", raising=False)
+    monkeypatch.delenv("REPOS", raising=False)
+    monkeypatch.delenv("PACKAGE", raising=False)
+    monkeypatch.delenv("TAG", raising=False)
+    monkeypatch.delenv("DRY_RUN", raising=False)
+    monkeypatch.setenv("NAIP_RELEASE_PAT", "fake-key")
+    monkeypatch.setenv("RELEASES_JSON", "[]")
+    assert rel.main(["propagate", "--root", str(ROOT)]) == 1
+    assert "NAIP_APP_TOKEN is empty" in capsys.readouterr().err
+
+    monkeypatch.setenv("NAIP_APP_TOKEN", "fake-key")
+    assert rel.main(["propagate", "--root", str(ROOT)]) == 0
+    assert capsys.readouterr().out.strip() == "no releases to propagate"
+
+
 def test_extract_changelog_cli_falls_back_for_a_missing_section(capsys: pytest.CaptureFixture[str]) -> None:
     code = rel.main(["extract-changelog", "naip-llm", "--version", "9.9.9", "--root", str(ROOT)])
     assert code == 0

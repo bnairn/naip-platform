@@ -81,29 +81,60 @@ When another app starts pinning naip tags, add a row:
 ```
 
 Use the path of the `pyproject.toml` that contains the pin (`api/pyproject.toml` for an app whose
-project lives in a subdirectory). Grant the PAT below access to that repository as well.
+project lives in a subdirectory). Install the GitHub App below on that repository as well, and add
+the `owner/name` to the `repositories` list in `.github/workflows/propagate-pins.yml`. A test fails
+when that list and this manifest disagree.
 
 Template pins in `copier.yml` stay manual. New apps copied from the template pick up the defaults there.
 
-## One-time `NAIP_RELEASE_PAT`
+## One-time GitHub App
 
 Tagging and GitHub Releases use the workflow's `GITHUB_TOKEN` (`contents: write` on this repo). Opening
-pull requests on other repositories needs a separate token. Until `NAIP_RELEASE_PAT` exists, release
-tagging still runs. Pin propagation logs a notice and exits successfully.
+pull requests on other repositories needs a token that can write to those repos. `propagate-pins.yml`
+mints a one-hour installation token with `actions/create-github-app-token` (pinned by commit SHA) and
+the action revokes it when the job ends. The job times out at 30 minutes. Until both `NAIP_APP_ID` and
+`NAIP_APP_PRIVATE_KEY` are set, release tagging still runs. Pin propagation logs a notice and exits
+successfully. A manual **Propagate pins** run, including dry run, uses the same gate.
 
-1. GitHub → **Settings** → **Developer settings** → **Personal access tokens** → **Fine-grained tokens** → **Generate new token**.
-2. Resource owner: `bnairn`.
-3. Repository access: **Only select repositories**, then `companion`, `workgraph`, `chief-of-staff`, `n886b-digital-twin`, and `swon`.
-4. Permissions:
-   - **Contents**: Read and write (push the `chore/bump-*` branch)
+The workflow does not read `NAIP_RELEASE_PAT`. That secret was the previous design and was never
+created; leave it unset.
+
+1. GitHub → **Settings** → **Developer settings** → **GitHub Apps** → **New GitHub App**.
+2. GitHub App name: `naip-release` (any name that is still available). Homepage URL:
+   `https://github.com/bnairn/naip-platform`. Uncheck **Active** under Webhook. The app receives no events.
+3. Repository permissions:
+   - **Contents**: Read and write (clone the consumer and push the `chore/bump-*` branch)
    - **Pull requests**: Read and write (open and update the PR)
-   - **Metadata**: Read (added automatically)
-5. Generate the token and copy it. Fine-grained tokens expire; create a new one and update the secret before that date.
-6. On `bnairn/naip-platform`: **Settings** → **Secrets and variables** → **Actions** → **New repository secret**.
-   - Name: `NAIP_RELEASE_PAT`
-   - Value: the token
+   - **Metadata**: Read (GitHub adds this automatically)
+   - **Workflows**: No access. A pin commit changes `pyproject.toml` and `uv.lock` only. GitHub refuses a
+     push that edits `.github/workflows` without this permission, and this workflow does not make that edit.
+4. Where can this GitHub App be installed? **Only on this account**.
+5. Create the app. On its settings page, copy the numeric **App ID**.
+6. **Generate a private key** and download the `.pem`. Do not commit it, and do not paste it into a
+   pull request or a chat.
+7. **Install App** on the `bnairn` account. Repository access: **Only select repositories**, then
+   `companion`, `workgraph`, `chief-of-staff`, `n886b-digital-twin`, and `swon`.
+   `naip-platform` stays off the installation: tags and GitHub Releases use `GITHUB_TOKEN`.
+   `naip-control` stays off it too: it is not in `releases/consumers.json`, so pin propagation never
+   clones it. The token's repository list is that manifest, in the same order, and the action looks up
+   the installation through the first name (`bnairn/companion`).
+8. On `bnairn/naip-platform`: **Settings** → **Secrets and variables** → **Actions** → **New repository secret**.
+   Two secrets, both required before any pin PR is opened:
+   - Name: `NAIP_APP_ID`. Value: the numeric App ID from step 5.
+   - Name: `NAIP_APP_PRIVATE_KEY`. Value: the `.pem` file contents, including the BEGIN and END lines.
 
-`release.yml` passes that secret into `propagate-pins.yml`. No other secret name is read.
+`release.yml` passes those two secrets into `propagate-pins.yml`. The minted token is handed to
+`scripts/release.py propagate` as `NAIP_APP_TOKEN` and is limited to contents write and pull requests
+write on the repositories listed above. If the secrets are set and the app is misconfigured (wrong key,
+missing install), propagation fails and the tags from that run stay. Fix the app and re-run
+**Propagate pins**.
+
+A re-run force-updates an existing `chore/bump-*` branch from current `main` plus the pin commit. If
+that consumer's `main` changed a file under `.github/workflows` after the branch was first pushed,
+GitHub can reject the force-push: the app has no Workflows permission, and the push updates those
+workflow files relative to the old branch tip. The failure is that one consumer. Delete the stale
+`chore/bump-*` branch and re-run. Granting Workflows write would also allow the push, and would let
+the token edit workflow files, which this job does not need.
 
 ## Local commands
 

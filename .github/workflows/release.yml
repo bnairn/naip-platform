@@ -1,7 +1,8 @@
 # Tag each packages/naip-* version that is not already tagged, then publish a GitHub
 # Release from that package's changelog. Tests run first: a broken commit is never tagged.
-# Downstream pin PRs are propagate-pins.yml. Without NAIP_RELEASE_PAT that job logs a
-# notice and skips; the tags and GitHub Releases still go out.
+# Downstream pin PRs are propagate-pins.yml. Without NAIP_APP_ID and
+# NAIP_APP_PRIVATE_KEY that job logs a notice and skips; the tags and GitHub
+# Releases still go out.
 name: Release
 
 on:
@@ -76,4 +77,5 @@ jobs:
     with:
       releases: ${{ needs.release.outputs.releases }}
     secrets:
-      NAIP_RELEASE_PAT: ${{ secrets.NAIP_RELEASE_PAT }}
+      NAIP_APP_ID: ${{ secrets.NAIP_APP_ID }}
+      NAIP_APP_PRIVATE_KEY: ${{ secrets.NAIP_APP_PRIVATE_KEY }}

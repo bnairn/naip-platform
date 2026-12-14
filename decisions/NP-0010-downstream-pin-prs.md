@@ -1,5 +1,9 @@
 # NP-0010: Downstream pin PRs from an allowlist; template pins stay manual
 
+**Update (2026-12-14):** The fine-grained PAT described below is superseded by a GitHub App installation
+token. See [NP-0013](NP-0013-github-app-installation-token.md). The allowlist, the skip when that
+credential is unset, and manual template pins are unchanged.
+
 **Status:** Accepted. **Date:** 2026-12-12 (7374bfa, #3). n886b-digital-twin and swon were added to the manifest
 in aba0dd1 (#5, the same day); #3's body lists three consumers.
 

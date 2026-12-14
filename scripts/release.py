@@ -12,7 +12,8 @@ bump-pin rewrites a consumer pyproject.toml pin to a new tag, keeping the
 subdirectory fragment and the surrounding formatting.
 
 cut-releases and propagate are the workflow entry points. They shell out to git,
-gh, and uv; the pure helpers above are what the tests cover.
+gh, and uv; the pure helpers above are what the tests cover. propagate reads
+NAIP_APP_TOKEN, the installation token minted in the workflow.
 """
 
 from __future__ import annotations
@@ -586,7 +587,7 @@ def write_askpass(directory: Path) -> Path:
         "#!/bin/sh\n"
         "case \"$1\" in\n"
         "  *[Uu]sername*) printf '%s\\n' 'x-access-token' ;;\n"
-        "  *) printf '%s\\n' \"$NAIP_RELEASE_PAT\" ;;\n"
+        "  *) printf '%s\\n' \"$NAIP_APP_TOKEN\" ;;\n"
         "esac\n",
         encoding="utf-8",
     )
@@ -596,7 +597,9 @@ def write_askpass(directory: Path) -> Path:
 
 def propagate_env(token: str, askpass: Path) -> dict[str, str]:
     env = os.environ.copy()
-    env["NAIP_RELEASE_PAT"] = token
+    # git and gh authenticate with the installation token. Do not forward a PAT.
+    env.pop("NAIP_RELEASE_PAT", None)
+    env["NAIP_APP_TOKEN"] = token
     env["GH_TOKEN"] = token
     env["GITHUB_TOKEN"] = token
     env["GIT_ASKPASS"] = str(askpass)
@@ -728,7 +731,7 @@ def propagate(
     token: str,
 ) -> int:
     if not token.strip():
-        raise RuntimeError("NAIP_RELEASE_PAT is empty")
+        raise RuntimeError("NAIP_APP_TOKEN is empty")
     consumers = filter_consumers(load_consumers(consumers_path), repos)
     if not releases:
         print("no releases to propagate")
@@ -841,7 +844,7 @@ def cmd_propagate(args: argparse.Namespace) -> int:
     consumers_path = Path(args.consumers) if args.consumers else root / "releases" / "consumers.json"
     repos = _split_repos(args.repos if args.repos is not None else os.environ.get("REPOS"))
     dry_run = bool(args.dry_run) or _as_bool(os.environ.get("DRY_RUN"))
-    token = os.environ.get("NAIP_RELEASE_PAT", "")
+    token = os.environ.get("NAIP_APP_TOKEN", "")
     return propagate(root, releases, consumers_path=consumers_path, repos=repos, dry_run=dry_run, token=token)
 
 
