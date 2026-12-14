@@ -265,7 +265,7 @@ No test renders the template. The template's CI and deploy run plain `uv sync` a
 
 | Workflow | Trigger | What |
 |---|---|---|
-| `ci.yml` | push to `main`, pull requests | `uv sync --locked`, `ruff check .`, `pytest -q` under `coverage` (fails below 70% of `packages/` and `scripts/`, tests omitted), `scripts/verify.py` |
+| `ci.yml` | push to `main`, pull requests | `uv sync --locked`, `ruff check .`, `pytest -q` under `coverage` (fails below 70% of `packages/` and `scripts/`, tests omitted; modules no test imports count as 0%), `scripts/verify.py` |
 | `release.yml` | push to `main` touching a package `pyproject.toml`; dispatch | tests and verify, tag, GitHub Release, pin propagation |
 | `propagate-pins.yml` | called by `release.yml`; dispatch | downstream pin PRs |
 | `uptime.yml` | every 15 minutes; dispatch | endpoint checks as `uptime` events |

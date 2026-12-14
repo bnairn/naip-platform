@@ -39,5 +39,8 @@ source = ["packages", "scripts"]
 omit = ["*/tests/*"]
 
 [tool.coverage.report]
+# `naip` is a namespace package (no __init__.py in src/naip/). Without this, a module that no test
+# imports is left out of the report instead of counting as 0%, so the gate can't see it.
+include_namespace_packages = true
 show_missing = true
 skip_covered = false
