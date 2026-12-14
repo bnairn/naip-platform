@@ -12,6 +12,7 @@ Run from the repo root. CI (`.github/workflows/ci.yml`) runs exactly these on ev
 uv sync --locked                 # fails if uv.lock is stale; run `uv lock` after changing dependencies
 uv run --locked ruff check .     # lint (ruff config in the root pyproject.toml, line length 120)
 uv run --locked pytest -q        # all package tests plus tests/ (no network, no API keys)
+uv run --locked python scripts/verify.py   # release metadata: changelog heading per version, uv.lock, consumers.json
 ```
 
 - `ruff format` is not enforced: on 2026-12-13 it would rewrite 43 of 54 files, the READMEs included.

@@ -195,6 +195,7 @@ app runs means a new tag and a pin bump in that app.
 merge to main touching packages/naip-*/pyproject.toml
   └─ release.yml
        test:     uv sync --locked; ruff check; pytest      (a red test never tags)
+                 scripts/verify.py                         (changelog heading per version, uv.lock, consumers.json)
        release:  scripts/release.py detect-releases        (versions with no <pkg>-v<version> tag on origin)
                  scripts/release.py cut-releases           (lightweight tag + GitHub Release from CHANGELOG.md)
        propagate (if anything was tagged):
@@ -206,9 +207,14 @@ merge to main touching packages/naip-*/pyproject.toml
 - `release.yml` triggers on any push to `main` that changes a `packages/naip-*/pyproject.toml` (a dependency
   change runs it too but tags nothing while the version is unchanged), and on `workflow_dispatch` with an
   optional dry run. It is serialised by a concurrency group and never moves an existing tag.
-- Release notes are the `## <version>` section of the package's `CHANGELOG.md` (`extract_changelog`); a missing
-  section publishes a one-line note instead. An `## Unreleased` heading has to be renamed when the version is
-  bumped.
+- Release notes are the `## <version>` section of the package's `CHANGELOG.md` (`extract_changelog`). An
+  `## Unreleased` heading has to be renamed when the version is bumped: `scripts/verify.py` fails CI and the
+  release test job when a package's version has no heading (NP-0012). `cut-releases` itself still falls back to
+  a one-line note.
+- `scripts/verify.py` (`verify() -> list[str]`, exit 1 on any problem) also checks that `uv.lock` lists every
+  `packages/naip-*` member at its `pyproject.toml` version and no removed member, and that
+  `releases/consumers.json` loads as `propagate` loads it, with no repo listed twice. It is standard library
+  only and reuses `release.py`'s parsers.
 - `releases/consumers.json` is the allowlist of downstream repos and the `pyproject.toml` to edit in each:
   companion (`api/pyproject.toml`), workgraph, chief-of-staff, n886b-digital-twin, swon. A repo not listed is
   never cloned.
@@ -217,7 +223,8 @@ merge to main touching packages/naip-*/pyproject.toml
 - The template's pins in `copier.yml` (`naip_obs`, `naip_cost`, ...) are not touched by either workflow; they are
   bumped by hand with the README tables and `docs/RELEASING.md` (CLAUDE.md lists every place).
 - `tests/test_release.py` covers `scripts/release.py` (pin rewriting, detection, changelog extraction, tagging
-  idempotence); `tests/test_workflows.py` checks that `release.yml` and `propagate-pins.yml` pass GitHub's
+  idempotence); `tests/test_verify.py` covers each `scripts/verify.py` failure and runs it on this checkout;
+  `tests/test_workflows.py` checks that `release.yml` and `propagate-pins.yml` pass GitHub's
   validation rules and runs `uptime.yml`'s shell against a fake curl.
 
 ## The app template
@@ -258,8 +265,8 @@ No test renders the template. The template's CI and deploy run plain `uv sync` a
 
 | Workflow | Trigger | What |
 |---|---|---|
-| `ci.yml` | push to `main`, pull requests | `uv sync --locked`, `ruff check .`, `pytest -q` |
-| `release.yml` | push to `main` touching a package `pyproject.toml`; dispatch | tests, tag, GitHub Release, pin propagation |
+| `ci.yml` | push to `main`, pull requests | `uv sync --locked`, `ruff check .`, `pytest -q`, `scripts/verify.py` |
+| `release.yml` | push to `main` touching a package `pyproject.toml`; dispatch | tests and verify, tag, GitHub Release, pin propagation |
 | `propagate-pins.yml` | called by `release.yml`; dispatch | downstream pin PRs |
 | `uptime.yml` | every 15 minutes; dispatch | endpoint checks as `uptime` events |
 
