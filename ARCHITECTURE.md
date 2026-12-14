@@ -281,5 +281,5 @@ All third-party actions are pinned to commit SHAs. Tests use fakes; nothing call
 
 - The apps themselves, their deploys and their secrets.
 - Grafana Cloud, Langfuse and their retention (Grafana's free tier keeps 14 days, per the dashboard text).
-- The platform plan and PRDs the README mentions (`AI-PLATFORM-COMPONENT-PLAN.md`, `platform-prds/`): private,
-  not in this repo.
+- The original platform plan and PRDs (`AI-PLATFORM-COMPONENT-PLAN.md`, `platform-prds/`): private, not in
+  this repo. New packages are specified in issues instead (naip-config #32, naip-neo4j #33).

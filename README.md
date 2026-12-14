@@ -1,7 +1,8 @@
 # naip-platform
 
 Shared, versioned building blocks for Nairn AI Projects (`naip`), one `uv` workspace with independently
-versioned packages. Plan: `AI-PLATFORM-COMPONENT-PLAN.md` and the PRDs in `platform-prds/` (private).
+versioned packages. New packages are specified in issues labelled `enhancement`: naip-config
+([#32](https://github.com/bnairn/naip-platform/issues/32)) and naip-neo4j ([#33](https://github.com/bnairn/naip-platform/issues/33)) are next.
 
 | Package | What | Version |
 |---|---|---|
