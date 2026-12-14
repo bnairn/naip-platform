@@ -8,12 +8,17 @@ workflow's `workflow_call` inputs are a different set from `workflow_dispatch`.
 """
 
 import re
+import shutil
+import subprocess
 from pathlib import Path
+
+import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 WORKFLOWS = ROOT / ".github" / "workflows"
 RELEASE = WORKFLOWS / "release.yml"
 PROPAGATE = WORKFLOWS / "propagate-pins.yml"
+UPTIME = WORKFLOWS / "uptime.yml"
 
 _LEVEL = {"none": 0, "read": 1, "write": 2}
 _KEY = re.compile(r"([A-Za-z0-9_-]+):(.*)$")
@@ -246,3 +251,46 @@ def test_release_permissions_and_propagate_call_pass_static_checks() -> None:
     dry_run = release["on"].children["workflow_dispatch"].children["inputs"].children["dry_run"]
     assert dry_run.children["type"].value == "boolean"
     assert dry_run.children["default"].value == "false"
+
+
+def uptime_parse_snippet() -> str:
+    """The lines of uptime.yml's loop from the curl call to the status line, dedented."""
+    lines = UPTIME.read_text(encoding="utf-8").splitlines()
+    start = next(i for i, line in enumerate(lines) if line.strip().startswith("out=$(curl "))
+    end = next(i for i in range(start, len(lines)) if lines[i].strip().startswith("status=ok"))
+    return "\n".join(line.strip() for line in lines[start : end + 1])
+
+
+def run_uptime_snippet(curl_output: str, curl_rc: int) -> tuple[str, str, str]:
+    """Run the workflow's parse lines under `bash -e` (GitHub's default) with a fake curl."""
+    script = (
+        "set -eu\n"
+        f"curl() {{ printf '%s' {curl_output!r}; return {curl_rc}; }}\n"
+        "method=GET; url=http://127.0.0.1:9; expect=200\n"
+        f"{uptime_parse_snippet()}\n"
+        'printf "%s|%s|%s" "$code" "$secs" "$status"\n'
+    )
+    result = subprocess.run(["bash", "-c", script], capture_output=True, text=True, check=True)
+    code, secs, status = result.stdout.split("|")
+    return code, secs, status
+
+
+@pytest.mark.skipif(shutil.which("bash") is None, reason="needs bash")
+@pytest.mark.parametrize(
+    ("curl_output", "curl_rc", "expected"),
+    [
+        ("200 0.123456", 0, ("200", "0.123456", "ok")),
+        ("503 0.5", 0, ("503", "0.5", "error")),
+        # Run 49165148300: a 20 s timeout (curl exit 28) used to record code "000 20.002825000".
+        ("000 20.002825", 28, ("000", "20.002825", "error")),
+        ("000 0.000210", 7, ("000", "0.000210", "error")),
+        ("", 6, ("000", "20", "error")),
+    ],
+)
+def test_uptime_check_records_one_status_code_and_a_numeric_duration(
+    curl_output: str, curl_rc: int, expected: tuple[str, str, str]
+) -> None:
+    code, secs, status = run_uptime_snippet(curl_output, curl_rc)
+    assert (code, secs, status) == expected
+    assert re.fullmatch(r"\d{3}", code)
+    float(secs)
