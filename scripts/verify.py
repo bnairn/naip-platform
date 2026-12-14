@@ -9,7 +9,9 @@ Prints one line per problem and exits 1 if there are any:
   (release.yml would otherwise publish "No changelog entry" as the release notes);
 - the root uv.lock lists each workspace member at the version in its pyproject.toml, and no member that
   is gone from packages/;
-- releases/consumers.json loads the way propagate-pins.yml loads it, with no repo listed twice.
+- releases/consumers.json loads the way propagate-pins.yml loads it, with no repo listed twice;
+- every naip-* requirement of a package names a package in this workspace. The apps install naip packages
+  from tag archives, so a naip-* name that isn't one of them would be looked up on PyPI instead.
 
 Standard library only: release.yml runs the scripts with the runner's python3.
 """
@@ -23,9 +25,9 @@ import tomllib
 from pathlib import Path
 
 try:
-    from scripts.release import _HEADING_RE, discover_packages, load_consumers
+    from scripts.release import _HEADING_RE, discover_packages, load_consumers, naip_dependencies
 except ImportError:  # run as `python3 scripts/verify.py`: scripts/ is on sys.path, the repo root is not
-    from release import _HEADING_RE, discover_packages, load_consumers
+    from release import _HEADING_RE, discover_packages, load_consumers, naip_dependencies
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -99,13 +101,21 @@ def consumer_problems(root: Path) -> list[str]:
     return problems
 
 
+def dependency_problems(root: Path) -> list[str]:
+    meta = naip_dependencies(root)
+    return [
+        f"packages/{name}/pyproject.toml: requires {dep}, which is not a package in this workspace"
+        for name, (_version, deps) in sorted(meta.items()) for dep in deps if dep not in meta
+    ]
+
+
 def verify(root: Path = ROOT) -> list[str]:
     """Return every release-metadata problem under root; an empty list means it is consistent."""
     try:
         discover_packages(root)
     except (TypeError, ValueError) as exc:
         return [f"packages: {exc}"]
-    return changelog_problems(root) + lock_problems(root) + consumer_problems(root)
+    return changelog_problems(root) + lock_problems(root) + consumer_problems(root) + dependency_problems(root)
 
 
 def main(argv: list[str] | None = None) -> int:

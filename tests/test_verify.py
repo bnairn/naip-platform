@@ -162,3 +162,13 @@ def test_cli_runs_as_a_plain_script_and_exits_1_on_problems(repo: Path) -> None:
     bad = subprocess.run([sys.executable, str(script), "--root", str(repo)], check=False, capture_output=True, text=True)
     assert bad.returncode == 1
     assert "error: uv.lock: naip-llm is 0.2.1" in bad.stderr
+
+
+def test_a_naip_requirement_outside_the_workspace_fails(repo: Path) -> None:
+    pyproject = repo / "packages" / "naip-llm" / "pyproject.toml"
+    text = pyproject.read_text()
+    marker = "[project]\n"
+    pyproject.write_text(text.replace(marker, marker + 'dependencies = ["naip-obs>=0.4", "naip-confg>=0.1"]\n', 1))
+    problems = ver.verify(repo)
+    assert any("naip-confg" in p and "not a package in this workspace" in p for p in problems)
+    assert not any("naip-obs" in p and "not a package" in p for p in problems)

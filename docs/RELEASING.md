@@ -64,6 +64,13 @@ Pins that are updated:
 
 The subdirectory fragment and the rest of the line are left as they are. Only the tag changes.
 
+**New naip dependencies get pinned too (NP-0014).** The apps don't install naip packages from PyPI, so each
+one has to be listed directly. When a bumped package needs a naip package the consumer doesn't pin yet
+(directly or through another naip package), the same PR adds a pin for it at its current tag, copying the
+format of the pin next to it. Release a new package before anything that depends on it: propagation fails
+for a dependency that has no tag yet, and for pins it can't copy safely (several items on one line, or no
+`subdirectory` fragment), with a message saying what to add by hand.
+
 To preview one pin bump without pushing:
 
 1. Actions → **Propagate pins** → **Run workflow**.
