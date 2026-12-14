@@ -13,10 +13,8 @@ from __future__ import annotations
 import logging
 import sys
 
-from naip import obs
-{% if alerts %}
-from naip.alerts import AlertManager, HeartbeatClient, Severity
-{% endif %}
+from naip import obs{% if alerts %}
+from naip.alerts import AlertManager, HeartbeatClient, Severity{% endif %}
 
 from {{ package }}.app import llm
 
@@ -60,7 +58,7 @@ def _page_job_failure(name: str) -> None:
             service="{{ app_slug }}",
             tags=("job",),
         )
-    except Exception:
+    except Exception:  # noqa: BLE001 - a failed page must not hide the job's own error
         log.warning("alert page failed for %s", name)
 {% endif %}
 

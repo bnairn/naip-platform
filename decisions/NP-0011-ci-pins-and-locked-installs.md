@@ -19,4 +19,5 @@
 - Updating an action means looking up the new SHA.
 - Any dependency or version change must be followed by `uv lock` and a committed `uv.lock`, or CI and the
   release workflow fail.
-- The template's generated CI and deploy still run plain `uv sync` (naip-platform#20, awaiting approval).
+- The template applies the same rule to generated apps (naip-platform#20): copier runs `uv lock` after
+  generating, and the generated CI, deploy and Dockerfile install with `uv sync --locked`.
