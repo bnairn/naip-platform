@@ -12,12 +12,16 @@ Each package under `packages/naip-*` is versioned on its own. The version in
 
 `.github/workflows/release.yml` runs on that push when a package `pyproject.toml` changed:
 
-1. `uv sync --locked`, `ruff`, and `pytest`. A failing check does not get a tag. `--locked` fails when
-   `uv.lock` is out of date, so run `uv lock` after the version bump and commit `uv.lock` with it.
+1. `uv sync --locked`, `ruff`, `pytest` and `scripts/verify.py`. A failing check does not get a tag.
+   `--locked` fails when `uv.lock` is out of date, so run `uv lock` after the version bump and commit
+   `uv.lock` with it. `scripts/verify.py` fails when a package's version has no `## <version>` heading in
+   its `CHANGELOG.md` (rename `## Unreleased` when you bump), when `uv.lock` lists a package at another
+   version, or when `releases/consumers.json` is malformed or lists a repo twice. CI runs it on every
+   pull request too, so a bump PR shows the problem before it merges.
 2. `scripts/release.py detect-releases` lists packages whose `<pkg>-v<version>` tag is not on origin yet.
 3. For each untagged package it creates the lightweight tag on that commit and publishes a GitHub Release.
-   The release notes are the matching changelog section. A missing section becomes a one-line note and the
-   release still publishes.
+   The release notes are the matching changelog section. (`cut-releases` run by hand, without the
+   verify step, still publishes a one-line note when the section is missing.)
 4. When one or more tags were cut, it calls `.github/workflows/propagate-pins.yml`.
 
 Running the workflow again on a commit whose versions are already tagged does nothing: no new tag, no
@@ -104,6 +108,7 @@ tagging still runs. Pin propagation logs a notice and exits successfully.
 ## Local commands
 
 ```bash
+python3 scripts/verify.py
 python3 scripts/release.py detect-releases
 python3 scripts/release.py extract-changelog naip-llm
 python3 scripts/release.py bump-pin --package naip-llm --tag naip-llm-v0.2.2 --file pyproject.toml --inplace

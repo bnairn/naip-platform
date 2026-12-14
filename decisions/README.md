@@ -24,3 +24,4 @@ rewriting it.
 | [NP-0009](NP-0009-release-on-version-bump.md) | Merging a version bump releases; agents never bump | 2026-12-12 |
 | [NP-0010](NP-0010-downstream-pin-prs.md) | Downstream pin PRs from an allowlist; template pins stay manual | 2026-12-12 |
 | [NP-0011](NP-0011-ci-pins-and-locked-installs.md) | Actions pinned to SHAs; CI installs with `--locked` | 2026-12-10, 2026-12-13 |
+| [NP-0012](NP-0012-verify-release-metadata.md) | Release metadata is verified in CI before anything is tagged | 2026-12-14 |
