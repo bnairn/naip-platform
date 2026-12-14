@@ -5,6 +5,9 @@
   MTok) instead of $0.50/$2.50, so `compute_cost()`, ledger entries, traces and `cost_usd` guards reported a
   fifth of the real cost. `ModelPrice` takes an optional `LongContextTier` (threshold and prices);
   `compute_cost()` uses it when the prompt (input + cache read + cache writes) is over the threshold.
+- Fix: Claude Fable 5.1 cache reads were priced at the 0.1x default ($1.00 per MTok) instead of $0.25
+  (0.025x, per the claude-api skill's prompt-caching "Economics" section), overstating their cost 4x.
+  Fable 5 keeps 0.1x.
 
 ## 0.2.0 (2026-12-11)
 - `Ledger.record(..., cost_usd=None)`: record a provider-reported charge instead of the price-table cost.

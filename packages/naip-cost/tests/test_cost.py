@@ -20,6 +20,15 @@ def test_anthropic_usage_with_both_cache_tiers_matches_hand_computed():
     assert compute_cost("claude-sonnet-5-5", u) == pytest.approx(expected)
 
 
+def test_fable_cache_read_rates():
+    # claude-api skill, shared/prompt-caching.md "Economics": Fable 5.2 $0.20, Fable 5.1 $0.25 (0.025x);
+    # Fable 5 has no listed rate, so it keeps the 0.1x default (issue #31)
+    assert price_for("claude-fable-5-2").read == pytest.approx(0.20)
+    assert price_for("claude-fable-5-1").read == pytest.approx(0.25)
+    assert price_for("claude-fable-5").read == pytest.approx(1.00)
+    assert compute_cost("claude-fable-5-1", cache_read_tokens=1_000_000) == pytest.approx(0.25)
+
+
 def test_cache_creation_without_split_counts_as_5m():
     n = normalize_usage({"input_tokens": 1, "output_tokens": 1, "cache_creation_input_tokens": 400})
     assert (n.cache_write_5m_tokens, n.cache_write_1h_tokens) == (400, 0)
