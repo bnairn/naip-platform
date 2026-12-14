@@ -571,7 +571,7 @@ provides-extras = ["llm"]
 
 [[package]]
 name = "naip-llm"
-version = "0.2.2"
+version = "0.2.3"
 source = { editable = "packages/naip-llm" }
 dependencies = [
     { name = "anthropic" },

@@ -1,6 +1,6 @@
 [project]
 name = "naip-llm"
-version = "0.2.2"
+version = "0.2.3"
 description = "One way for every Nairn AI Projects app to call a model: Anthropic or OpenRouter/OpenAI by config, with tracing, cost, retries, fallback models, truncation/refusal/invalid-output guardrails and budgets"
 requires-python = ">=3.11"
 dependencies = [
