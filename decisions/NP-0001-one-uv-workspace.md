@@ -14,7 +14,8 @@ package for tests.
 **Reason.** The README states the design ("one `uv` workspace with independently versioned packages") and points
 to `AI-PLATFORM-COMPONENT-PLAN.md` and the PRDs in `platform-prds/`, which are private and not in this repo. No
 commit or PR here gives the reasoning for a monorepo over separate repos, or for independent versions over one
-shared version.
+shared version. (Since 2026-12-14, new packages are specified in this repo's issues, starting with #32 and #33,
+and the README no longer points at the private PRDs.)
 
 **Consequences.**
 - An app upgrades one package without taking the others (naip-llm has five tags, 0.1.0 to 0.2.2, over the same
