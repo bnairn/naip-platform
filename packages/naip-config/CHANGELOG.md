@@ -1,6 +1,6 @@
 # naip-config changelog
 
-## 0.1.0 (YYYY-MM-DD)
+## 0.1.0 (2026-12-14)
 - New package (#32). The core, `naip.config`, is standard library only: `env_str`, `env_bool`, `env_int`,
   `env_float` and `env_list` (comma-separated). Unset and blank are the same, values are stripped, and a
   value that doesn't parse raises `ConfigError` naming the variable. `env_bool` accepts `1/true/yes/on` and
