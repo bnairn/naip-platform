@@ -31,6 +31,10 @@ uv run --locked pytest -q        # all package tests plus tests/ (no network, no
   `propagate-pins.yml`: tagging and downstream pin PRs (see `docs/RELEASING.md`). `tests/` covers these.
 - `dashboards/build.py`: Grafana dashboards as code. `.github/workflows/uptime.yml`: endpoint checks.
 - `docs/RELEASING.md`: the release process.
+- `ARCHITECTURE.md`: how the pieces fit, including the event schema the dashboards and naip-control's
+  `tools/outcomes.py` depend on. Update it when you change an event, a package's public API or a workflow.
+- `decisions/`: decision records `NP-NNNN` (the prefix keeps them apart from naip-control's numbered
+  decisions). Add one for a significant choice.
 
 ## Guardrails
 

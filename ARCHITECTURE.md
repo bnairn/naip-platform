@@ -1,0 +1,273 @@
+# Architecture
+
+What is built on `main` as of 2026-12-14. For usage see the [README](README.md); for the release steps see
+[docs/RELEASING.md](docs/RELEASING.md); for why things are this way see [decisions/](decisions/README.md).
+
+naip-platform is not a service. Nothing here runs on its own except four GitHub Actions workflows. It holds:
+
+1. Five Python libraries (`packages/naip-*`) that the apps install from tagged GitHub archives.
+2. A copier template (`template/`, `copier.yml`) for new apps.
+3. Release tooling (`scripts/release.py`, `releases/consumers.json`, `release.yml`, `propagate-pins.yml`).
+4. Grafana dashboards as code (`dashboards/build.py`) and an uptime check (`uptime.yml`).
+
+```
+                 app (companion/Ari, chief-of-staff, workgraph, n886b-digital-twin, swon, template apps)
+                   │ installs naip-* from https://github.com/bnairn/naip-platform/archive/refs/tags/<pkg>-v<ver>.tar.gz
+                   ▼
+   naip-llm ──► naip-obs ──(optional)──► naip-cost          naip-alerts (no naip deps)
+      │            │  spans ─────────────► Langfuse (OTLP traces)
+      └──► naip-cost  events ────────────► Grafana Cloud Loki (OTLP logs) ◄── uptime.yml (every 15 min)
+                                                 │
+                      dashboards/build.py ──► "naip: overview", "naip: workload detail"
+                      naip-control tools/outcomes.py reads the same events (H14–H16)
+   naip-evals (CI only; optional naip-cost, naip-llm)
+```
+
+## The workspace
+
+One `uv` workspace (root `pyproject.toml`, `members = ["packages/*"]`). The root project `naip-platform`
+(version `0.0.0`, never released) depends on all five packages as workspace sources so one `uv sync --locked`
+installs everything for tests. One `uv.lock` covers the workspace. `[tool.uv] exclude-newer = "7 days"` keeps
+the resolver off anything published in the last week.
+
+Every package:
+
+- has its own `pyproject.toml` (hatchling build, `requires-python >= 3.11`), `CHANGELOG.md`, `src/naip/<name>/`
+  and `tests/`;
+- ships into the shared `naip` namespace: there is no `src/naip/__init__.py`, so `naip.obs`, `naip.cost`, ...
+  coexist as an implicit namespace package across separately installed wheels;
+- is versioned on its own. The version is in `pyproject.toml` and repeated as `__version__` in the package's
+  `__init__.py`.
+
+Versions on `main` (each has a tag): naip-obs 0.5.0, naip-cost 0.2.0, naip-llm 0.2.2, naip-evals 0.1.0,
+naip-alerts 0.1.0.
+
+## Packages
+
+### naip-obs (`packages/naip-obs`)
+
+Logs, traces and health/cost events. Runtime deps: `opentelemetry-api`, `-sdk`, `-exporter-otlp-proto-http`.
+
+| Module | What |
+|---|---|
+| `settings.py` | `ObsSettings.from_env()`: every setting comes from the environment (table below). |
+| `logs.py` | `configure_logging()`: JSON lines to stdout with `trace_id`/`span_id` outside `local`, plain text locally. |
+| `tracing.py` | `configure()`, `RunContext`, `tool()`, `step()`, `llm()`, `flush()`, `current_trace_id()`. OTel spans with `langfuse.*` and `gen_ai.*` attributes. |
+| `events.py` | `emit()`, `record_request()`, `configure_events()`. One OTLP log record per run, tool call, LLM call and HTTP request. |
+| `asgi.py` | `RequestEvents(app)`: ASGI middleware, one `http` event per request with the route *template*. |
+| `pricing.py` | `cost_usd()`, `PRICES_AS_OF`: re-exports naip-cost if it is installed; otherwise cost is `None`. naip-obs has no price table of its own. |
+
+Public API (`naip.obs.__all__`): `configure`, `configure_logging`, `get_logger`, `RunContext`, `tool`, `step`,
+`llm`, `flush`, `current_trace_id`, `record_request`, `cost_usd`, `PRICES_AS_OF`. `naip.obs.asgi.RequestEvents`
+is imported from its module.
+
+`configure()` runs once per process (later calls return the first settings). Trace sink: `NAIP_TRACE_SINK`
+(`none|stdout|otlp|langfuse`), defaulting to `langfuse` when both Langfuse keys are set and `none` otherwise;
+with `none`, spans are no-ops. Events are independent of the trace sink: they turn on when
+`NAIP_EVENTS_ENDPOINT` is set. `RunContext.__exit__` flushes spans and events when `serverless` is on
+(`NAIP_FLUSH_ON_RUN_END`, default on when `CLOUD_RUN_JOB` is set). An exception marks the span as an error and
+is re-raised; `emit()` never raises.
+
+| Env | Default | Meaning |
+|---|---|---|
+| `NAIP_SERVICE` | `K_SERVICE`, `CLOUD_RUN_JOB`, else `app` | `service.name`; the `component` on events |
+| `NAIP_WORKLOAD` | the service name | `workload` on events (the app, e.g. `chief-of-staff`) |
+| `NAIP_ENV` | `production` on Cloud Run, else `local` | `deployment.environment`, `environment` on events |
+| `NAIP_TRACE_SINK` | see above | where spans go |
+| `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`, `LANGFUSE_BASE_URL` | base `https://us.cloud.langfuse.com` | Langfuse OTLP endpoint `<base>/api/public/otel/v1/traces` |
+| `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` | OTel default | endpoint for the `otlp` sink |
+| `NAIP_CAPTURE_PAYLOADS` | `false` | attach input/output text to spans (`span.input()`/`.output()`, truncated to 50,000 chars) |
+| `NAIP_FLUSH_ON_RUN_END` | `true` on Cloud Run jobs | flush at the end of each `RunContext` |
+| `NAIP_EVENTS_ENDPOINT` | unset (events off) | OTLP base URL; records go to `<base>/v1/logs` |
+| `NAIP_EVENTS_USER`, `NAIP_EVENTS_TOKEN` | unset | Basic auth for the events endpoint (Grafana Cloud instance ID and token) |
+
+#### Event schema
+
+Events are OTLP log records with body = the event name and these attributes. The resource carries
+`service.name` = the component, `service.namespace = "naip"` and `deployment.environment`. Fields whose value is
+`None` are omitted; non-scalar values are stringified. The dashboards select `{service_namespace="naip"}` and
+filter on `event`, so these names and attributes are an interface: renaming one breaks `dashboards/build.py`
+and naip-control's `tools/outcomes.py`.
+
+| `event` | Emitted by | Attributes (besides `workload`, `component`, `environment`) |
+|---|---|---|
+| `run` | `RunContext` exit | `name`, `status` (`ok`/`error`), `error_type`, `duration_s`, `trace_id` |
+| `llm` | `llm()` exit (and so every naip-llm attempt) | `purpose`, `name` (same value), `status`, `error_type`, `duration_s`, `trace_id`, `model`, `tokens_in`, `tokens_out`, `tokens_cache_read`, `tokens_cache_write`, `cost_usd` (the last five only after `record_usage()`) |
+| `tool` | `tool()` exit | `name`, `status`, `error_type`, `duration_s`, `trace_id` |
+| `http` | `record_request()` / `RequestEvents` | `route` (template, `other` when unmatched), `method`, `status_code`, `status` (`error` when ≥ 500), `duration_s` |
+| `uptime` | `.github/workflows/uptime.yml` (not the library) | `target`, `status` (`ok` when the HTTP code matches the expected one), `status_code`, `duration_s`; `component = "uptime-check"`, `environment = "production"` |
+
+`step()` opens a span but emits no event. No package emits an `eval` event: `tools/outcomes.py` queries
+`event="eval"` with a `score` field for H15, so an app that wants a score must emit one itself (for example with
+`naip.obs.events.emit("eval", suite=..., score=..., cases=..., passed=...)`). Until then H15 reads "no data".
+
+No event carries prompt, response, message or user text, and `http` never carries the concrete path.
+
+### naip-cost (`packages/naip-cost`)
+
+The one price table, usage normalisation, a ledger and a budget guard. No dependencies.
+
+- `pricing.py`: `MODEL_PRICES` (USD per million tokens), `PRICES_AS_OF` (`"2026-11-03"`), `ModelPrice`,
+  `LongContextTier`, `price_for()`. Cache reads default to 0.1× input, 5-minute writes 1.25×, 1-hour writes 2×,
+  unless a model lists its own cache-read rate. A long-context tier (Haiku 5.5 above 100K prompt tokens) reprices
+  the whole call. The module docstring cites the source.
+- `usage.py`: `Usage`, `normalize_usage()` (Anthropic usage including the 5m/1h cache-write split, OpenAI usage
+  including cached tokens, or a dict), `compute_cost()`.
+- `ledger.py`: `Ledger` (`memory` or `jsonl` sink) with app/feature/user/run attribution and
+  `summary(group_by=...)`; `Ledger.budget()` returns a `BudgetGuard` (daily/monthly hard caps raising
+  `BudgetExceeded`, an `on_soft` callback once per window at `soft_ratio`, default 0.8).
+
+naip-obs, naip-llm and naip-evals all price through `compute_cost()`, so a price change here reaches every span,
+event, ledger entry and budget after a release.
+
+### naip-llm (`packages/naip-llm`)
+
+The one way apps call a model. Deps: `naip-obs>=0.4.0`, `naip-cost>=0.2.0`, `anthropic>=2.14`, `pydantic>=2.7`;
+extra `openai` adds `openai>=2.0` for the OpenRouter/OpenAI/Ollama backends.
+
+- `client.py`: `LLM` (`from_env()`, `call()`, `stream()`), `Result`, `Stream`, `is_retryable()`.
+- `backends.py`: `AnthropicBackend`, `OpenAIBackend`, `Raw` (the normalised provider response).
+- `errors.py`: `LLMError` and its subclasses `TruncatedResponse`, `Refused`, `InvalidOutput`, `ModelUnavailable`.
+
+Policy (from `client.py`): each attempt is a naip-obs `llm()` span, so it produces an `llm` event. Retryable
+errors (408/409/429/5xx, connection, timeout, after the SDK's own retries) and refusals move to the next fallback
+model; a `max_tokens` stop raises `TruncatedResponse`; structured output that fails validation is retried once on
+the same model, then `InvalidOutput`. An optional naip-cost budget is checked before the call and an optional
+ledger records spend after it. Configuration is `NAIP_LLM_*` (README table); the app name defaults to
+`NAIP_WORKLOAD`.
+
+### naip-evals (`packages/naip-evals`)
+
+CI regression checks with no network and no API spend unless an app passes a judge. No required dependencies;
+it imports naip-cost (cost of a recorded call) and naip-llm (`Raw`) lazily when they are installed.
+
+- `model.py`, `runner.py`: `EvalCase`, `EvalSuite`, `run_suite()`/`run_suite_async()`, `SuiteReport`
+  (`assert_passed()` raises with a markdown report).
+- `checks.py`: `Contains`, `NotContains`, `MatchesRegex`, `ValidJson`, `HasCacheControl`, `CacheControlPreserved`,
+  `HasCacheHit`, `MaxCostUsd`, `MaxLatencyMs`, `MaxTokens`, `ModelAllowed`, `ModelForbidden`, `ToolCalled`,
+  `ToolNotCalled`, `NoPayloadLeakage`, `CustomCheck`, `LLMJudgeCheck`.
+- `record.py`, `view.py`: `RecordingClient`/`RecordingBackend` stand in for a provider SDK or a naip-llm backend
+  and capture the outgoing request, so a check can assert on what would have been sent.
+
+It does not emit events (see the `eval` note above).
+
+### naip-alerts (`packages/naip-alerts`)
+
+Pages and a dead-man's switch. Standard library only (`_http.py` wraps `urllib`).
+
+- `channels.py`: `NtfyChannel`, `SlackWebhookChannel`, `ConsoleChannel`, `MemoryChannel`, `CompositeChannel`.
+- `manager.py`: `AlertManager.from_env()`, `send()`, `QuietHours`, `Route`. Quiet hours hold non-critical alerts;
+  critical still pages. `content_free` is on by default: the message body is neither sent nor written to history.
+- `history.py`: `JsonlHistoryStore` (append-only JSONL, so the log and cooldowns survive a restart),
+  `InMemoryHistoryStore`.
+- `heartbeat.py`: `HeartbeatClient.from_env()` (`NAIP_HEARTBEAT_URL`; unset means a no-op), `.track()` pings
+  start, then ok or fail (Better Stack skips the start ping), and re-raises the job's exception; an unreachable
+  endpoint logs a warning and does not fail the job.
+
+### Dependencies between packages
+
+| Package | Imports at runtime |
+|---|---|
+| naip-obs | naip-cost, optional (`try: import`) |
+| naip-cost | nothing |
+| naip-llm | naip-obs and naip-cost (declared dependencies) |
+| naip-evals | naip-cost and naip-llm, optional and lazy |
+| naip-alerts | nothing |
+
+Only naip-llm declares other naip packages as dependencies, with `>=` lower bounds; the apps pin exact tags.
+The `cost` extra on naip-obs and the `llm` extra on naip-evals are empty markers: the app installs the other
+package itself from its tag.
+
+## How apps consume the packages
+
+Apps pin each package to a tag archive:
+
+```
+naip-obs @ https://github.com/bnairn/naip-platform/archive/refs/tags/naip-obs-v0.5.0.tar.gz#subdirectory=packages/naip-obs
+```
+
+Nothing is published to PyPI. A tag is the release: an app's lock resolves the archive URL, so changing what an
+app runs means a new tag and a pin bump in that app.
+
+## Releases
+
+```
+merge to main touching packages/naip-*/pyproject.toml
+  └─ release.yml
+       test:     uv sync --locked; ruff check; pytest      (a red test never tags)
+       release:  scripts/release.py detect-releases        (versions with no <pkg>-v<version> tag on origin)
+                 scripts/release.py cut-releases           (lightweight tag + GitHub Release from CHANGELOG.md)
+       propagate (if anything was tagged):
+                 propagate-pins.yml → scripts/release.py propagate
+                   for each repo in releases/consumers.json that pins the package:
+                   clone, rewrite the pin, uv lock, push chore/bump-<pkg>-<version>, open/update a PR
+```
+
+- `release.yml` triggers on any push to `main` that changes a `packages/naip-*/pyproject.toml` (a dependency
+  change runs it too but tags nothing while the version is unchanged), and on `workflow_dispatch` with an
+  optional dry run. It is serialised by a concurrency group and never moves an existing tag.
+- Release notes are the `## <version>` section of the package's `CHANGELOG.md` (`extract_changelog`); a missing
+  section publishes a one-line note instead. An `## Unreleased` heading has to be renamed when the version is
+  bumped.
+- `releases/consumers.json` is the allowlist of downstream repos and the `pyproject.toml` to edit in each:
+  companion (`api/pyproject.toml`), workgraph, chief-of-staff, n886b-digital-twin, swon. A repo not listed is
+  never cloned.
+- `propagate-pins.yml` needs the `NAIP_RELEASE_PAT` secret (a fine-grained PAT on the consumer repos). Without
+  it, it logs a notice and succeeds, so tagging still completes.
+- The template's pins in `copier.yml` (`naip_obs`, `naip_cost`, ...) are not touched by either workflow; they are
+  bumped by hand with the README tables and `docs/RELEASING.md` (CLAUDE.md lists every place).
+- `tests/test_release.py` covers `scripts/release.py` (pin rewriting, detection, changelog extraction, tagging
+  idempotence); `tests/test_workflows.py` checks that `release.yml` and `propagate-pins.yml` pass GitHub's
+  validation rules and runs `uptime.yml`'s shell against a fake curl.
+
+## The app template
+
+`copier.yml` (`_subdirectory: template`) asks for the app name/slug/package, `kind` (`work`: Anthropic directly;
+`personal`: OpenRouter, so naip-llm gets the `openai` extra), `llm_model`, `deploy` (`cloudrun` or `none`), GCP
+project and region, `evals` and `alerts`. Hidden answers `naip_obs` ... `naip_alerts` hold the pinned versions.
+
+A generated app (`requires-python >= 3.13`, its own `exclude-newer = "7 days"`) gets:
+
+- `src/<package>/app.py`: FastAPI with `/ping` and an example `/ask` that calls `LLM.from_env()` inside a
+  `RunContext`, wrapped in `RequestEvents`; `obs.configure()` in the lifespan.
+- `src/<package>/jobs.py`: `python -m <package>.jobs <name>`; each job runs in a `RunContext` and, with
+  `alerts`, a heartbeat and a critical page on failure.
+- `tests/test_app.py`, and `tests/test_evals.py` when `evals` is on (naip-evals in the dev group).
+- `.github/workflows/ci.yml` (lint and tests); with `deploy == cloudrun`, `deploy.yml` (tests, then a keyless
+  Workload Identity Federation login, image build and push to Artifact Registry, `gcloud run deploy` and
+  `gcloud run jobs update`) and `infra/setup.sh` for the one-time GCP setup.
+- `Dockerfile`, `.env.example`, `README.md`, `CLAUDE.md`, `.copier-answers.yml`.
+
+No test renders the template. The template's CI and deploy run plain `uv sync` and the template ships no
+`uv.lock` (#20).
+
+## Dashboards and uptime
+
+- `dashboards/build.py` writes `dashboards/naip-overview.json` and `dashboards/naip-workload.json` from LogQL over
+  the events above (datasource `grafanacloud-logs`, selector `{service_namespace="naip"}`). The workload list is
+  hard-coded: `ari`, `chief-of-staff`, `workgraph`, `n886b-twin`. Trace-id columns link to Langfuse. `--apply`
+  uploads them with `GRAFANA_URL` and `GRAFANA_SA_TOKEN`; the JSON files are committed.
+- `.github/workflows/uptime.yml` runs on a `*/15` cron and on dispatch. It checks three endpoints (Ari's
+  `/health`, the chief-of-staff service's `/ping`, and workgraph-mcp's `/mcp`, which should answer 401) and posts
+  one `uptime` event per check to Grafana Cloud's OTLP logs gateway. Without `NAIP_EVENTS_TOKEN` it skips.
+  GitHub has run the cron far less often than every 15 minutes (#14).
+- naip-control's `tools/outcomes.py` reads `run`, `http`, `llm`, `uptime` and `eval` events from the same Loki
+  datasource for the H14–H16 outcome standards.
+
+## CI
+
+| Workflow | Trigger | What |
+|---|---|---|
+| `ci.yml` | push to `main`, pull requests | `uv sync --locked`, `ruff check .`, `pytest -q` |
+| `release.yml` | push to `main` touching a package `pyproject.toml`; dispatch | tests, tag, GitHub Release, pin propagation |
+| `propagate-pins.yml` | called by `release.yml`; dispatch | downstream pin PRs |
+| `uptime.yml` | every 15 minutes; dispatch | endpoint checks as `uptime` events |
+
+All third-party actions are pinned to commit SHAs. Tests use fakes; nothing calls a model or the network.
+
+## Not in this repo
+
+- The apps themselves, their deploys and their secrets.
+- Grafana Cloud, Langfuse and their retention (Grafana's free tier keeps 14 days, per the dashboard text).
+- The platform plan and PRDs the README mentions (`AI-PLATFORM-COMPONENT-PLAN.md`, `platform-prds/`): private,
+  not in this repo.
