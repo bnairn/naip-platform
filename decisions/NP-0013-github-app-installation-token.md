@@ -1,6 +1,6 @@
 # NP-0013: Pin propagation uses a GitHub App installation token
 
-**Status:** Accepted. **Date:** 2026-12-14.
+**Status:** Accepted. **Date:** 2026-12-14 (f8b615f).
 
 **Context.** NP-0010 authenticated downstream pin PRs with a fine-grained PAT, `NAIP_RELEASE_PAT`
 (contents and pull requests write on the consumer repos). That secret was never created, so every
