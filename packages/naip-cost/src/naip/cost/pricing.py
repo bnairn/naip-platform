@@ -56,7 +56,7 @@ class ModelPrice:
 MODEL_PRICES: dict[str, ModelPrice] = {
     # Anthropic, current generation
     "claude-fable-5-2": ModelPrice(8.00, 40.00, 0.20),
-    "claude-fable-5-1": ModelPrice(10.00, 50.00),
+    "claude-fable-5-1": ModelPrice(10.00, 50.00, 0.25),
     "claude-fable-5": ModelPrice(10.00, 50.00),
     "claude-opus-5-5": ModelPrice(4.00, 20.00, 0.20),
     "claude-opus-5": ModelPrice(5.00, 25.00),
