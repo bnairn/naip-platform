@@ -202,7 +202,8 @@ merge to main touching packages/naip-*/pyproject.toml
                  propagate-pins.yml mints a GitHub App installation token, then
                  scripts/release.py propagate
                    for each repo in releases/consumers.json that pins the package:
-                   clone, rewrite the pin, uv lock, push chore/bump-<pkg>-<version>, open/update a PR
+                   clone, rewrite the pin, add pins for naip deps it now needs (NP-0014),
+                   uv lock, push chore/bump-<pkg>-<version>, open/update a PR
 ```
 
 - `release.yml` triggers on any push to `main` that changes a `packages/naip-*/pyproject.toml` (a dependency
@@ -214,7 +215,8 @@ merge to main touching packages/naip-*/pyproject.toml
   a one-line note.
 - `scripts/verify.py` (`verify() -> list[str]`, exit 1 on any problem) also checks that `uv.lock` lists every
   `packages/naip-*` member at its `pyproject.toml` version and no removed member, and that
-  `releases/consumers.json` loads as `propagate` loads it, with no repo listed twice. It is standard library
+  `releases/consumers.json` loads as `propagate` loads it, with no repo listed twice, and that every `naip-*`
+  requirement names a workspace package (NP-0014). It is standard library
   only and reuses `release.py`'s parsers.
 - `releases/consumers.json` is the allowlist of downstream repos and the `pyproject.toml` to edit in each:
   companion (`api/pyproject.toml`), workgraph, chief-of-staff, n886b-digital-twin, swon. A repo not listed is

@@ -26,3 +26,4 @@ rewriting it.
 | [NP-0011](NP-0011-ci-pins-and-locked-installs.md) | Actions pinned to SHAs; CI installs with `--locked` | 2026-12-10, 2026-12-13 |
 | [NP-0012](NP-0012-verify-release-metadata.md) | Release metadata is verified in CI before anything is tagged | 2026-12-14 |
 | [NP-0013](NP-0013-github-app-installation-token.md) | Pin propagation authenticates with a GitHub App installation token | 2026-12-14 |
+| [NP-0014](NP-0014-pin-every-naip-dependency.md) | Apps pin every naip package they install; propagation adds missing pins | 2026-12-14 |

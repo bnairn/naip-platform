@@ -365,6 +365,82 @@ def applicable_releases(content: str, releases: list[Release]) -> tuple[list[Rel
     return selected, skipped
 
 
+_NAIP_REQ_RE = re.compile(r"^\s*(naip-[a-z0-9][a-z0-9-]*)", re.IGNORECASE)
+
+
+def naip_dependencies(root: Path) -> dict[str, tuple[str, list[str]]]:
+    """Each workspace package's version and the naip-* packages it requires at runtime."""
+    found: dict[str, tuple[str, list[str]]] = {}
+    for package in discover_packages(root):
+        project = tomllib_loads((root / package.path / "pyproject.toml").read_text(encoding="utf-8")).get("project") or {}
+        deps = [m.group(1).lower() for d in project.get("dependencies") or [] if (m := _NAIP_REQ_RE.match(d))]
+        found[package.name] = (package.version, deps)
+    return found
+
+
+def required_naip(packages: list[str], meta: dict[str, tuple[str, list[str]]]) -> list[str]:
+    """Every naip-* package the given packages need, directly or through each other."""
+    seen: set[str] = set()
+    todo = [dep for p in packages for dep in meta.get(p, ("", []))[1]]
+    while todo:
+        dep = todo.pop()
+        if dep not in seen:
+            seen.add(dep)
+            todo.extend(meta.get(dep, ("", []))[1])
+    return sorted(seen)
+
+
+def add_missing_pins(
+    content: str, releases: list[Release], meta: dict[str, tuple[str, list[str]]], tags: set[str]
+) -> tuple[str, list[Release]]:
+    """Pin every naip-* package the released packages need that this pyproject doesn't pin yet.
+
+    The apps install naip packages from tag archives, never from PyPI, so each one must be listed
+    directly: a dependency only a naip package declares would otherwise be looked up on PyPI. The new
+    line copies the format of a released package's pin (quotes, indentation, archive or git URL) and
+    goes just before it. Anything this can't do safely raises, so the consumer fails loudly instead of
+    getting a PR that can't lock.
+    """
+    added: list[Release] = []
+    missing = [d for d in required_naip([r.package for r in releases], meta) if not current_pin_tags(content, d)]
+    if not missing:
+        return content, added
+    lines = content.splitlines(keepends=True)
+    anchor_index, anchor_match, anchor_pkg = None, None, ""
+    for release in releases:
+        for i, line in enumerate(lines):
+            match = _requirement_re(release.package).search(line)
+            if match and tag_in_url(match.group("url")):
+                anchor_index, anchor_match, anchor_pkg = i, match, release.package
+                break
+        if anchor_match:
+            break
+    if anchor_match is None or anchor_index is None:
+        raise RuntimeError(f"can't find a URL pin to copy; add {', '.join(missing)} by hand")
+    line = lines[anchor_index]
+    indent = line[: len(line) - len(line.lstrip())]
+    quote = anchor_match.group("prefix")[-1:] if anchor_match.group("prefix")[-1:] in ("'", '"') else ""
+    if not quote or line.strip()[1:].split("@")[0].strip().split("[")[0] != anchor_pkg:
+        raise RuntimeError(f"{anchor_pkg}'s pin isn't one quoted item per line; add {', '.join(missing)} by hand")
+    url = anchor_match.group("url")
+    if f"subdirectory=packages/{anchor_pkg}" not in url:
+        raise RuntimeError(f"{anchor_pkg}'s pin has no subdirectory fragment; add {', '.join(missing)} by hand")
+    ending = "\r\n" if line.endswith("\r\n") else "\n"
+    new_lines = []
+    for dep in missing:
+        if dep not in meta:
+            raise RuntimeError(f"{dep} is not a package in this workspace")
+        release = release_for(dep, meta[dep][0], f"packages/{dep}")
+        if release.tag not in tags:
+            raise RuntimeError(f"{dep} {release.version} has no tag {release.tag}; release it before its dependents")
+        dep_url = replace_platform_tag(url, release.tag).replace(f"packages/{anchor_pkg}", f"packages/{dep}")
+        new_lines.append(f"{indent}{quote}{dep} @ {dep_url}{quote},{ending}")
+        added.append(release)
+    updated = "".join(lines[:anchor_index] + new_lines + lines[anchor_index:])
+    tomllib_loads(updated)  # raises ValueError if the insert broke the file
+    return updated, added
+
+
 def branch_name(releases: list[Release]) -> str:
     ordered = sorted(releases, key=lambda item: (item.package, item.version))
     if len(ordered) == 1:
@@ -656,6 +732,8 @@ def propagate_consumer(
     dry_run: bool,
     env: dict[str, str],
     work: Path,
+    meta: dict[str, tuple[str, list[str]]] | None = None,
+    tags: set[str] | None = None,
 ) -> None:
     dest = work / consumer.repo.replace("/", "__")
     print(f"clone {consumer.repo} ({consumer.base})")
@@ -682,11 +760,16 @@ def propagate_consumer(
     if not selected:
         print(f"{consumer.repo}: nothing to bump")
         return
-    branch = branch_name(selected)
     updated, changed = bump_releases(content, selected)
     if not changed:
         print(f"{consumer.repo}: pins already current")
         return
+    if meta is not None:
+        updated, added = add_missing_pins(updated, selected, meta, tags or set())
+        for release in added:
+            print(f"{consumer.repo}: adds {release.tag}, which a bumped package now needs")
+        selected = selected + added
+    branch = branch_name(selected)
     run(["git", "checkout", "-B", branch], cwd=dest, env=env)
     pyproject.write_text(updated, encoding="utf-8")
     print(f"{consumer.repo}: uv lock in {pyproject.parent.relative_to(dest).as_posix() or '.'}")
@@ -736,14 +819,20 @@ def propagate(
     if not releases:
         print("no releases to propagate")
         return 0
+    meta = naip_dependencies(root)
+    tags = git_tags(root)
     notes = {release.package: changelog_notes(root, release) for release in releases}
+    notes.update({
+        name: changelog_notes(root, release_for(name, version, f"packages/{name}"))
+        for name, (version, _deps) in meta.items() if name not in notes
+    })
     failures: list[str] = []
     with tempfile.TemporaryDirectory(prefix="naip-propagate-") as tmp:
         work = Path(tmp)
         env = propagate_env(token, write_askpass(work))
         for consumer in consumers:
             try:
-                propagate_consumer(consumer, releases, notes, dry_run=dry_run, env=env, work=work)
+                propagate_consumer(consumer, releases, notes, dry_run=dry_run, env=env, work=work, meta=meta, tags=tags)
             except (OSError, RuntimeError, ValueError) as exc:
                 print(f"error: {consumer.repo}: {exc}", file=sys.stderr)
                 failures.append(consumer.repo)

@@ -636,3 +636,76 @@ def test_extract_changelog_cli_falls_back_for_a_missing_section(capsys: pytest.C
     code = rel.main(["extract-changelog", "naip-llm", "--version", "9.9.9", "--root", str(ROOT)])
     assert code == 0
     assert capsys.readouterr().out == "No changelog entry for naip-llm 9.9.9.\n"
+
+
+# ---- pins for naip packages a release newly depends on -------------------------------------------
+
+META = {
+    "naip-config": ("0.1.0", []),
+    "naip-obs": ("0.6.0", ["naip-config"]),
+    "naip-cost": ("0.2.0", []),
+    "naip-llm": ("0.3.0", ["naip-obs", "naip-cost"]),
+}
+TAGS = {"naip-config-v0.1.0", "naip-obs-v0.6.0", "naip-cost-v0.2.0", "naip-llm-v0.3.0"}
+
+
+def consumer_pyproject(*pins: tuple[str, str], fmt: str = ARCHIVE) -> str:
+    lines = "".join(f'    "{pkg} @ {fmt.format(tag=tag, pkg=pkg)}",\n' for pkg, tag in pins)
+    return f'[project]\nname = "app"\nversion = "1.0.0"\ndependencies = [\n    "httpx>=0.27",\n{lines}]\n'
+
+
+def test_workspace_dependencies_are_read_from_pyproject() -> None:
+    meta = rel.naip_dependencies(ROOT)
+    assert set(meta["naip-llm"][1]) >= {"naip-obs", "naip-cost"}
+    assert meta["naip-cost"][1] == []
+
+
+def test_required_naip_is_transitive() -> None:
+    assert rel.required_naip(["naip-llm"], META) == ["naip-config", "naip-cost", "naip-obs"]
+    assert rel.required_naip(["naip-cost"], META) == []
+
+
+def test_a_new_dependency_gets_a_pin_in_the_same_format() -> None:
+    content = consumer_pyproject(("naip-obs", "naip-obs-v0.6.0"))
+    release = rel.release_for("naip-obs", "0.6.0", "packages/naip-obs")
+    updated, added = rel.add_missing_pins(content, [release], META, TAGS)
+    assert [r.tag for r in added] == ["naip-config-v0.1.0"]
+    expected = '    "naip-config @ ' + ARCHIVE.format(tag="naip-config-v0.1.0", pkg="naip-config") + '",\n'
+    assert expected in updated
+    deps = rel.tomllib_loads(updated)["project"]["dependencies"]
+    assert any(d.startswith("naip-config @ ") for d in deps) and len(deps) == 3
+
+
+def test_git_pins_are_copied_as_git_pins() -> None:
+    content = consumer_pyproject(("naip-obs", "naip-obs-v0.6.0"), fmt=GIT_PIN)
+    release = rel.release_for("naip-obs", "0.6.0", "packages/naip-obs")
+    updated, _ = rel.add_missing_pins(content, [release], META, TAGS)
+    assert GIT_PIN.format(tag="naip-config-v0.1.0", pkg="naip-config") in updated
+
+
+def test_existing_pins_are_left_alone() -> None:
+    content = consumer_pyproject(("naip-config", "naip-config-v0.1.0"), ("naip-obs", "naip-obs-v0.6.0"))
+    release = rel.release_for("naip-obs", "0.6.0", "packages/naip-obs")
+    assert rel.add_missing_pins(content, [release], META, TAGS) == (content, [])
+
+
+def test_the_last_item_without_a_trailing_comma_still_parses() -> None:
+    content = consumer_pyproject(("naip-obs", "naip-obs-v0.6.0")).replace('",\n]', '"\n]')
+    release = rel.release_for("naip-obs", "0.6.0", "packages/naip-obs")
+    updated, added = rel.add_missing_pins(content, [release], META, TAGS)
+    assert added and len(rel.tomllib_loads(updated)["project"]["dependencies"]) == 3
+
+
+def test_an_untagged_dependency_fails_instead_of_pinning_a_missing_tag() -> None:
+    content = consumer_pyproject(("naip-obs", "naip-obs-v0.6.0"))
+    release = rel.release_for("naip-obs", "0.6.0", "packages/naip-obs")
+    with pytest.raises(RuntimeError, match="no tag naip-config-v0.1.0"):
+        rel.add_missing_pins(content, [release], META, TAGS - {"naip-config-v0.1.0"})
+
+
+def test_a_single_line_array_is_left_for_a_human() -> None:
+    url = ARCHIVE.format(tag="naip-obs-v0.6.0", pkg="naip-obs")
+    content = f'[project]\nname = "app"\nversion = "1"\ndependencies = ["httpx", "naip-obs @ {url}"]\n'
+    release = rel.release_for("naip-obs", "0.6.0", "packages/naip-obs")
+    with pytest.raises(RuntimeError, match="by hand"):
+        rel.add_missing_pins(content, [release], META, TAGS)
