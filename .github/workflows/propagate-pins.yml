@@ -1,8 +1,9 @@
 # Open or update a pin-bump PR on each consumer that pins a released naip package.
 # Called from release.yml after new tags are cut, or run by hand for one tag.
-# NAIP_RELEASE_PAT is a fine-grained PAT with contents: write and pull requests: write
-# on the consumer repos. When it is unset this workflow logs a notice and succeeds,
-# so a missing secret never fails the release that already tagged.
+# Authentication is a GitHub App installation token minted from NAIP_APP_ID and
+# NAIP_APP_PRIVATE_KEY. The token is scoped to releases/consumers.json and is revoked
+# when the job ends. When either secret is unset this workflow logs a notice and
+# succeeds, so a missing app never fails the release that already tagged.
 #
 # Every inputs.* name is declared on both triggers. GitHub validates each trigger
 # separately, and a name that exists on only one of them fails the caller at
@@ -38,7 +39,9 @@ on:
         type: boolean
         default: false
     secrets:
-      NAIP_RELEASE_PAT:
+      NAIP_APP_ID:
+        required: false
+      NAIP_APP_PRIVATE_KEY:
         required: false
   workflow_dispatch:
     inputs:
@@ -68,6 +71,7 @@ on:
         type: boolean
         default: false
 
+# The job token stays read-only. Pin pushes and pull requests use the app token.
 permissions:
   contents: read
 
@@ -78,24 +82,55 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
       - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86  # v5
-      - name: Check NAIP_RELEASE_PAT
+      - name: Check GitHub App secrets
         id: gate
         env:
-          TOKEN: ${{ secrets.NAIP_RELEASE_PAT }}
+          APP_ID: ${{ secrets.NAIP_APP_ID }}
+          APP_KEY: ${{ secrets.NAIP_APP_PRIVATE_KEY }}
         run: |
           set -euo pipefail
-          if [ -z "${TOKEN}" ]; then
-            echo "NAIP_RELEASE_PAT is not set. Downstream pin PRs were not opened."
-            echo "Add a fine-grained PAT (contents: write, pull requests: write on the consumer repos) as the NAIP_RELEASE_PAT secret. See docs/RELEASING.md."
-            echo "::notice title=Pin propagation skipped::NAIP_RELEASE_PAT is not set, so downstream pin PRs were not opened. Tagging still succeeds. See docs/RELEASING.md."
+          missing=""
+          if [ -z "${APP_ID}" ]; then
+            missing="NAIP_APP_ID"
+          fi
+          if [ -z "${APP_KEY}" ]; then
+            if [ -n "${missing}" ]; then
+              missing="${missing} and NAIP_APP_PRIVATE_KEY"
+            else
+              missing="NAIP_APP_PRIVATE_KEY"
+            fi
+          fi
+          if [ -n "${missing}" ]; then
+            echo "${missing} not set. Downstream pin PRs were not opened."
+            echo "Set NAIP_APP_ID and NAIP_APP_PRIVATE_KEY. See docs/RELEASING.md."
+            echo "::notice title=Pin propagation skipped::${missing} not set, so downstream pin PRs were not opened. Tagging still succeeds. See docs/RELEASING.md."
             echo "enabled=false" >> "$GITHUB_OUTPUT"
           else
             echo "enabled=true" >> "$GITHUB_OUTPUT"
           fi
+      # v3.4.0. Token is scoped to the consumer repos and revoked when this job ends.
+      # Pin commits change pyproject.toml and uv.lock, so workflows permission is omitted.
+      # The names below must match releases/consumers.json (tests/test_workflows.py).
+      - name: Mint GitHub App installation token
+        id: app-token
+        if: steps.gate.outputs.enabled == 'true'
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc  # v3.4.0
+        with:
+          app-id: ${{ secrets.NAIP_APP_ID }}
+          private-key: ${{ secrets.NAIP_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: |
+            bnairn/companion
+            bnairn/workgraph
+            bnairn/chief-of-staff
+            bnairn/n886b-digital-twin
+            bnairn/swon
+          permission-contents: write
+          permission-pull-requests: write
       - name: Propagate pins
         if: steps.gate.outputs.enabled == 'true'
         env:
-          NAIP_RELEASE_PAT: ${{ secrets.NAIP_RELEASE_PAT }}
+          NAIP_APP_TOKEN: ${{ steps.app-token.outputs.token }}
           RELEASES_JSON: ${{ inputs.releases }}
           PACKAGE: ${{ inputs.package }}
           TAG: ${{ inputs.tag }}

@@ -161,6 +161,7 @@ app pulls later template changes.
 ## Releasing
 
 Merging a package version bump to `main` tags `<pkg>-v<version>`, publishes a GitHub Release from that
-package's changelog, and opens a pin-bump PR on each downstream app. Propagation waits on the
-`NAIP_RELEASE_PAT` secret; until it is set, tagging still runs and the pin job logs a notice and skips.
+package's changelog, and opens a pin-bump PR on each downstream app. Propagation mints a short-lived
+GitHub App token from `NAIP_APP_ID` and `NAIP_APP_PRIVATE_KEY`; until both are set, tagging still runs
+and the pin job logs a notice and skips.
 Details: [docs/RELEASING.md](docs/RELEASING.md).

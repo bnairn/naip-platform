@@ -7,12 +7,15 @@ is checked against that event's declared inputs: `push` has none, and a reusable
 workflow's `workflow_call` inputs are a different set from `workflow_dispatch`.
 """
 
+import os
 import re
 import shutil
 import subprocess
 from pathlib import Path
 
 import pytest
+
+import scripts.release as rel
 
 ROOT = Path(__file__).resolve().parents[1]
 WORKFLOWS = ROOT / ".github" / "workflows"
@@ -243,15 +246,106 @@ def test_release_permissions_and_propagate_call_pass_static_checks() -> None:
     with_keys = set(propagate_job.children["with"].children)
     secret_keys = set(propagate_job.children["secrets"].children)
     assert with_keys <= set(call.children["inputs"].children)
-    assert secret_keys == {"NAIP_RELEASE_PAT"}
+    assert secret_keys == {"NAIP_APP_ID", "NAIP_APP_PRIVATE_KEY"}
     assert secret_keys <= set(call.children["secrets"].children)
-    assert call.children["secrets"].children["NAIP_RELEASE_PAT"].children["required"].value == "false"
+    for name in secret_keys:
+        assert call.children["secrets"].children[name].children["required"].value == "false"
+    passed = propagate_job.children["secrets"].children
+    assert passed["NAIP_APP_ID"].value == "${{ secrets.NAIP_APP_ID }}"
+    assert passed["NAIP_APP_PRIVATE_KEY"].value == "${{ secrets.NAIP_APP_PRIVATE_KEY }}"
 
     text = RELEASE.read_text(encoding="utf-8")
+    propagate_text = PROPAGATE.read_text(encoding="utf-8")
+    assert "NAIP_RELEASE_PAT" not in text
+    assert "NAIP_RELEASE_PAT" not in propagate_text
     assert 'packages/naip-*/pyproject.toml' in text
     dry_run = release["on"].children["workflow_dispatch"].children["inputs"].children["dry_run"]
     assert dry_run.children["type"].value == "boolean"
     assert dry_run.children["default"].value == "false"
+
+
+APP_TOKEN_ACTION = "actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc"
+
+
+def app_token_repositories(text: str) -> list[str]:
+    lines = text.splitlines()
+    start = next(i for i, line in enumerate(lines) if line.strip() == "repositories: |")
+    indent = len(lines[start]) - len(lines[start].lstrip(" "))
+    names: list[str] = []
+    for line in lines[start + 1 :]:
+        if not line.strip():
+            break
+        if len(line) - len(line.lstrip(" ")) <= indent:
+            break
+        names.append(line.strip())
+    return names
+
+
+def gate_script() -> str:
+    lines = PROPAGATE.read_text(encoding="utf-8").splitlines()
+    header = next(i for i, line in enumerate(lines) if line.strip() == "set -euo pipefail")
+    end = next(i for i in range(header, len(lines)) if 'echo "enabled=true"' in lines[i])
+    assert lines[end + 1].strip() == "fi"
+    return "\n".join(line.strip() for line in lines[header : end + 2]) + "\n"
+
+
+def test_app_token_is_scoped_to_the_consumer_manifest() -> None:
+    text = PROPAGATE.read_text(encoding="utf-8")
+    consumers = rel.load_consumers(ROOT / "releases" / "consumers.json")
+    assert app_token_repositories(text) == [item.repo for item in consumers]
+    assert "owner: ${{ github.repository_owner }}" in text
+    assert APP_TOKEN_ACTION in text
+    assert "permission-contents: write" in text
+    assert "permission-pull-requests: write" in text
+    assert "permission-workflows" not in text
+    assert "NAIP_APP_TOKEN: ${{ steps.app-token.outputs.token }}" in text
+    for path in (RELEASE, PROPAGATE):
+        uses = re.findall(r"uses:\s*(\S+)", path.read_text(encoding="utf-8"))
+        assert uses
+        for ref in uses:
+            if ref.startswith("./"):
+                continue
+            assert re.fullmatch(r"[\w.-]+/[\w.-]+@[0-9a-f]{40}", ref), ref
+
+
+def run_app_secret_gate(app_id: str, app_key: str, tmp_path: Path) -> tuple[str, str]:
+    output = tmp_path / "github_output"
+    output.write_text("", encoding="utf-8")
+    env = os.environ.copy()
+    env["APP_ID"] = app_id
+    env["APP_KEY"] = app_key
+    env["GITHUB_OUTPUT"] = str(output)
+    result = subprocess.run(["bash", "-c", gate_script()], capture_output=True, text=True, env=env, check=True)
+    return result.stdout, output.read_text(encoding="utf-8")
+
+
+@pytest.mark.skipif(shutil.which("bash") is None, reason="needs bash")
+@pytest.mark.parametrize(
+    ("app_id", "app_key", "enabled", "notice_names"),
+    [
+        ("", "", "false", "NAIP_APP_ID and NAIP_APP_PRIVATE_KEY not set"),
+        ("123", "", "false", "NAIP_APP_PRIVATE_KEY not set"),
+        ("", "fake-key", "false", "NAIP_APP_ID not set"),
+        ("123", "fake-key", "true", ""),
+    ],
+)
+def test_pin_gate_skips_unless_both_app_secrets_are_set(
+    app_id: str, app_key: str, enabled: str, notice_names: str, tmp_path: Path
+) -> None:
+    stdout, output = run_app_secret_gate(app_id, app_key, tmp_path)
+    assert output.strip() == f"enabled={enabled}"
+    notices = [line for line in stdout.splitlines() if line.startswith("::notice")]
+    if enabled == "true":
+        assert notices == []
+        assert stdout == ""
+        return
+    assert len(notices) == 1
+    assert notice_names in notices[0]
+    assert "Pin propagation skipped" in notices[0]
+    if notice_names.startswith("NAIP_APP_ID not set"):
+        assert "NAIP_APP_PRIVATE_KEY" not in notices[0]
+    if notice_names.startswith("NAIP_APP_PRIVATE_KEY not set"):
+        assert "NAIP_APP_ID and" not in notices[0]
 
 
 def test_secret_scan_runs_on_every_push_and_pr_with_a_read_only_token() -> None:
