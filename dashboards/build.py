@@ -18,7 +18,7 @@ from pathlib import Path
 
 DS = {"type": "loki", "uid": "grafanacloud-logs"}
 SEL = '{service_namespace="naip"}'
-WORKLOADS = ["ari", "chief-of-staff", "workgraph", "n886b-twin"]
+WORKLOADS = ["ari", "chief-of-staff", "workgraph", "n886b-twin", "swon"]
 LANGFUSE_TRACE = "https://us.cloud.langfuse.com/project/cmxhsrohv0236ad0e8qdstu9m/traces/${__value.raw}"
 WL_LINK = "/d/naip-workload/naip3a-workload-detail?var-workload=${__field.labels.workload}&${__url_time_range}"
 FIXED_COSTS = (
