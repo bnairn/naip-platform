@@ -60,6 +60,6 @@ alerts:
 # Pinned platform versions (bump here when naip-platform releases).
 naip_obs: {type: str, default: "0.5.0", when: false}
 naip_cost: {type: str, default: "0.2.0", when: false}
-naip_llm: {type: str, default: "0.2.2", when: false}
+naip_llm: {type: str, default: "0.2.3", when: false}
 naip_evals: {type: str, default: "0.1.0", when: false}
 naip_alerts: {type: str, default: "0.1.0", when: false}

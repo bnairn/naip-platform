@@ -2,7 +2,7 @@
 
 Each package under `packages/naip-*` is versioned on its own. The version in
 `packages/<pkg>/pyproject.toml` is the release. The git tag is `<pkg>-v<version>`
-(`naip-llm-v0.2.2`). Tags are lightweight and are never moved.
+(`naip-llm-v0.2.3`). Tags are lightweight and are never moved.
 
 ## Cut a release
 
@@ -33,7 +33,7 @@ filter applies only to `push`, so **Actions → Release → Run workflow** works
 when that click did not change a `pyproject.toml`. Use it to publish a release whose push failed
 before the tag was created (for example `naip-alerts-v0.1.0`).
 
-Current versions that already have tags (`naip-obs-v0.5.0`, `naip-cost-v0.2.0`, `naip-llm-v0.2.2`,
+Current versions that already have tags (`naip-obs-v0.5.0`, `naip-cost-v0.2.0`, `naip-llm-v0.2.3`,
 `naip-evals-v0.1.0`, and the older tags) are left alone. Merging this workflow does not retag them.
 
 ## Downstream pin PRs
