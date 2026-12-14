@@ -11,7 +11,8 @@ Run from the repo root. CI (`.github/workflows/ci.yml`) runs exactly these on ev
 ```bash
 uv sync --locked                 # fails if uv.lock is stale; run `uv lock` after changing dependencies
 uv run --locked ruff check .     # lint (ruff config in the root pyproject.toml, line length 120)
-uv run --locked pytest -q        # all package tests plus tests/ (no network, no API keys)
+uv run --locked coverage run -m pytest -q   # all package tests plus tests/ (no network, no API keys)
+uv run --locked coverage report --fail-under=70   # packages/*/src and scripts/; gate 70% (H17)
 uv run --locked python scripts/verify.py   # release metadata: changelog heading per version, uv.lock, consumers.json
 ```
 
