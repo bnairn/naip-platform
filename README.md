@@ -1,8 +1,8 @@
 # naip-platform
 
 Shared, versioned building blocks for Nairn AI Projects (`naip`), one `uv` workspace with independently
-versioned packages. New packages are specified in issues labelled `enhancement`: naip-config
-([#32](https://github.com/bnairn/naip-platform/issues/32)) and naip-neo4j ([#33](https://github.com/bnairn/naip-platform/issues/33)) are next.
+versioned packages. New packages are specified in issues labelled `enhancement`: naip-neo4j
+([#33](https://github.com/bnairn/naip-platform/issues/33)) is next.
 
 | Package | What | Version |
 |---|---|---|
@@ -11,6 +11,7 @@ versioned packages. New packages are specified in issues labelled `enhancement`:
 | [`naip-llm`](packages/naip-llm) | One client for every app: Anthropic or OpenRouter/OpenAI, fallbacks, guardrails, cost | 0.2.2 |
 | [`naip-evals`](packages/naip-evals) | CI regression checks: prompt cache, routing, cost, latency, tools, output | 0.1.0 |
 | [`naip-alerts`](packages/naip-alerts) | ntfy and Slack pages, quiet hours, JSONL history, dead-man's-switch heartbeats | 0.1.0 |
+| [`naip-config`](packages/naip-config) | Typed environment readers, one error for every missing variable, redaction, the canonical variable names; pydantic-settings blocks for apps | 0.1.0 |
 
 ## Install in an app
 
@@ -112,6 +113,7 @@ naip-cost @ https://github.com/bnairn/naip-platform/archive/refs/tags/naip-cost-
 naip-llm  @ https://github.com/bnairn/naip-platform/archive/refs/tags/naip-llm-v0.2.2.tar.gz#subdirectory=packages/naip-llm
 naip-evals @ https://github.com/bnairn/naip-platform/archive/refs/tags/naip-evals-v0.1.0.tar.gz#subdirectory=packages/naip-evals
 naip-alerts @ https://github.com/bnairn/naip-platform/archive/refs/tags/naip-alerts-v0.1.0.tar.gz#subdirectory=packages/naip-alerts
+naip-config[settings] @ https://github.com/bnairn/naip-platform/archive/refs/tags/naip-config-v0.1.0.tar.gz#subdirectory=packages/naip-config
 ```
 
 ## naip-evals: CI gates with no API spend

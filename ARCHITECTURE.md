@@ -6,7 +6,7 @@ What is built on `main` as of 2026-12-14. For usage see the [README](README.md);
 naip-platform is not a service. Nothing here runs on its own except five GitHub Actions workflows and, once
 installed on the naip-agents VM, the uptime timer in `deploy/vm/`. It holds:
 
-1. Five Python libraries (`packages/naip-*`) that the apps install from tagged GitHub archives.
+1. Six Python libraries (`packages/naip-*`) that the apps install from tagged GitHub archives.
 2. A copier template (`template/`, `copier.yml`) for new apps.
 3. Release tooling (`scripts/release.py`, `releases/consumers.json`, `release.yml`, `propagate-pins.yml`).
 4. Grafana dashboards as code (`dashboards/build.py`) and an uptime check (`scripts/uptime.py` on the
@@ -23,13 +23,14 @@ installed on the naip-agents VM, the uptime timer in `deploy/vm/`. It holds:
                       dashboards/build.py ──► "naip: overview", "naip: workload detail"
                       naip-control tools/outcomes.py reads the same events (H14–H16)
    naip-evals (CI only; optional naip-cost, naip-llm)
+   naip-config (no naip deps; no package uses it yet, see #36)
 ```
 
 ## The workspace
 
 One `uv` workspace (root `pyproject.toml`, `members = ["packages/*"]`). The root project `naip-platform`
-(version `0.0.0`, never released) depends on all five packages as workspace sources so one `uv sync --locked`
-installs everything for tests. One `uv.lock` covers the workspace. `[tool.uv] exclude-newer = "7 days"` keeps
+(version `0.0.0`, never released) depends on all six packages as workspace sources (naip-config with its
+`settings` extra) so one `uv sync --locked` installs everything for tests. One `uv.lock` covers the workspace. `[tool.uv] exclude-newer = "7 days"` keeps
 the resolver off anything published in the last week.
 
 Every package:
@@ -42,7 +43,7 @@ Every package:
   `__init__.py`.
 
 Versions on `main` (each has a tag): naip-obs 0.5.0, naip-cost 0.2.0, naip-llm 0.2.2, naip-evals 0.1.0,
-naip-alerts 0.1.0.
+naip-alerts 0.1.0. naip-config 0.1.0 is on `main` with no tag until Bryan merges its release (#32).
 
 ## Packages
 
@@ -166,6 +167,24 @@ Pages and a dead-man's switch. Standard library only (`_http.py` wraps `urllib`)
   start, then ok or fail (Better Stack skips the start ping), and re-raises the job's exception; an unreachable
   endpoint logs a warning and does not fail the job.
 
+### naip-config (`packages/naip-config`)
+
+One way to read settings. The core is standard library only; the `settings` extra adds `pydantic-settings`.
+It never fetches secrets: they arrive as environment variables.
+
+- `_env.py` (re-exported from `naip.config`): `env_str`, `env_bool`, `env_int`, `env_float`, `env_list`,
+  `require(*names)` (one `ConfigError` listing every missing variable), `redacted(mapping)` (masks keys that
+  are or end in `_KEY`, `_PASSWORD`, `_SECRET`, `_TOKEN`, `_WEBHOOK`), `is_secret()`, `in_cloud()`.
+- `names.py`: a constant for every environment variable naip-obs, naip-llm and naip-alerts read, plus
+  `NEO4J_*`, and `DEFAULTS`. `tests/test_config_names.py` scans the other packages' sources, so a variable a
+  package starts reading without a constant here, or a rename, fails CI.
+- `settings.py` (extra): `NaipSettings` (`.env` if present, unknown variables ignored, `ConfigError` on a
+  missing or bad field, secret-looking fields masked in `repr()`), `BaseAppSettings` (`APP_ENV`, `LOG_LEVEL`),
+  the `Neo4jConfig` mixin and `settings_for(cls)` (cached `get_settings()`).
+
+The other packages don't use it yet. They will once every app pins naip-config directly (#36): the apps
+install naip packages from tag archives, so a naip-* dependency an app doesn't list would be looked up on PyPI.
+
 ### Dependencies between packages
 
 | Package | Imports at runtime |
@@ -175,6 +194,7 @@ Pages and a dead-man's switch. Standard library only (`_http.py` wraps `urllib`)
 | naip-llm | naip-obs and naip-cost (declared dependencies) |
 | naip-evals | naip-cost and naip-llm, optional and lazy |
 | naip-alerts | nothing |
+| naip-config | nothing (`settings` extra: `pydantic-settings`) |
 
 Only naip-llm declares other naip packages as dependencies, with `>=` lower bounds; the apps pin exact tags.
 The `cost` extra on naip-obs and the `llm` extra on naip-evals are empty markers: the app installs the other
