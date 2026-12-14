@@ -3,12 +3,14 @@
 What is built on `main` as of 2026-12-14. For usage see the [README](README.md); for the release steps see
 [docs/RELEASING.md](docs/RELEASING.md); for why things are this way see [decisions/](decisions/README.md).
 
-naip-platform is not a service. Nothing here runs on its own except five GitHub Actions workflows. It holds:
+naip-platform is not a service. Nothing here runs on its own except five GitHub Actions workflows and, once
+installed on the naip-agents VM, the uptime timer in `deploy/vm/`. It holds:
 
 1. Five Python libraries (`packages/naip-*`) that the apps install from tagged GitHub archives.
 2. A copier template (`template/`, `copier.yml`) for new apps.
 3. Release tooling (`scripts/release.py`, `releases/consumers.json`, `release.yml`, `propagate-pins.yml`).
-4. Grafana dashboards as code (`dashboards/build.py`) and an uptime check (`uptime.yml`).
+4. Grafana dashboards as code (`dashboards/build.py`) and an uptime check (`scripts/uptime.py` on the
+   naip-agents VM, with `uptime.yml` as a backstop).
 
 ```
                  app (companion/Ari, chief-of-staff, workgraph, n886b-digital-twin, swon, template apps)
@@ -16,7 +18,7 @@ naip-platform is not a service. Nothing here runs on its own except five GitHub 
                    ▼
    naip-llm ──► naip-obs ──(optional)──► naip-cost          naip-alerts (no naip deps)
       │            │  spans ─────────────► Langfuse (OTLP traces)
-      └──► naip-cost  events ────────────► Grafana Cloud Loki (OTLP logs) ◄── uptime.yml (every 15 min)
+      └──► naip-cost  events ────────────► Grafana Cloud Loki (OTLP logs) ◄── scripts/uptime.py (VM, 5 min), uptime.yml
                                                  │
                       dashboards/build.py ──► "naip: overview", "naip: workload detail"
                       naip-control tools/outcomes.py reads the same events (H14–H16)
@@ -95,7 +97,7 @@ and naip-control's `tools/outcomes.py`.
 | `llm` | `llm()` exit (and so every naip-llm attempt) | `purpose`, `name` (same value), `status`, `error_type`, `duration_s`, `trace_id`, `model`, `tokens_in`, `tokens_out`, `tokens_cache_read`, `tokens_cache_write`, `cost_usd` (the last five only after `record_usage()`) |
 | `tool` | `tool()` exit | `name`, `status`, `error_type`, `duration_s`, `trace_id` |
 | `http` | `record_request()` / `RequestEvents` | `route` (template, `other` when unmatched), `method`, `status_code`, `status` (`error` when ≥ 500), `duration_s` |
-| `uptime` | `.github/workflows/uptime.yml` (not the library) | `target`, `status` (`ok` when the HTTP code matches the expected one), `status_code`, `duration_s`; `component = "uptime-check"`, `environment = "production"` |
+| `uptime` | `scripts/uptime.py` and `.github/workflows/uptime.yml` (not the library) | `target`, `status` (`ok` when the HTTP code matches the expected one), `status_code` (`000` when no HTTP answer came back), `duration_s`, `source` (`vm` or `github`); `component = "uptime-check"`, `environment = "production"` |
 
 `step()` opens a span but emits no event. No package emits an `eval` event: `tools/outcomes.py` queries
 `event="eval"` with a `score` field for H15, so an app that wants a score must emit one itself (for example with
@@ -231,7 +233,8 @@ merge to main touching packages/naip-*/pyproject.toml
   idempotence, and the installation-token askpass); `tests/test_verify.py` covers each `scripts/verify.py`
   failure and runs it on this checkout; `tests/test_workflows.py` checks that `release.yml` and
   `propagate-pins.yml` pass GitHub's validation rules, that the app token's repository list matches
-  `consumers.json`, and runs `uptime.yml`'s shell against a fake curl.
+  `consumers.json`, and runs `uptime.yml`'s shell against a fake curl. `tests/test_uptime.py` covers
+  `scripts/uptime.py` with fake HTTP, and checks that its checks and event attributes equal `uptime.yml`'s.
 
 ## The app template
 
@@ -260,10 +263,14 @@ No test renders the template. The template's CI and deploy run plain `uv sync` a
   the events above (datasource `grafanacloud-logs`, selector `{service_namespace="naip"}`). The workload list is
   hard-coded: `ari`, `chief-of-staff`, `workgraph`, `n886b-twin`. Trace-id columns link to Langfuse. `--apply`
   uploads them with `GRAFANA_URL` and `GRAFANA_SA_TOKEN`; the JSON files are committed.
-- `.github/workflows/uptime.yml` runs on a `*/15` cron and on dispatch. It checks three endpoints (Ari's
-  `/health`, the chief-of-staff service's `/ping`, and workgraph-mcp's `/mcp`, which should answer 401) and posts
-  one `uptime` event per check to Grafana Cloud's OTLP logs gateway. Without `NAIP_EVENTS_TOKEN` it skips.
-  GitHub has run the cron far less often than every 15 minutes (#14).
+- Uptime checks three endpoints (Ari's `/health`, the chief-of-staff service's `/ping`, and workgraph-mcp's
+  `/mcp`, which should answer 401) and posts one `uptime` event per check to Grafana Cloud's OTLP logs gateway.
+  Two copies of the same checks send them (NP-0015):
+  - `scripts/uptime.py` (standard library only) from a systemd timer on the naip-agents VM every 5 minutes,
+    `source = "vm"`. `deploy/vm/` has the units and Bryan's install steps; the token comes from 1Password via
+    `op run`. Without `NAIP_EVENTS_TOKEN` it exits 2 and sends nothing; `--dry-run` probes without sending.
+  - `.github/workflows/uptime.yml` on a `*/15` cron and on dispatch, `source = "github"`, as a backstop: GitHub
+    ran that cron 4 times in 45 hours (#14). Without `NAIP_EVENTS_TOKEN` it skips.
 - naip-control's `tools/outcomes.py` reads `run`, `http`, `llm`, `uptime` and `eval` events from the same Loki
   datasource for the H14–H16 outcome standards.
 
@@ -274,7 +281,7 @@ No test renders the template. The template's CI and deploy run plain `uv sync` a
 | `ci.yml` | push to `main`, pull requests | `uv sync --locked`, `ruff check .`, `pytest -q` under `coverage` (fails below 70% of `packages/` and `scripts/`, tests omitted; modules no test imports count as 0%), `scripts/verify.py` |
 | `release.yml` | push to `main` touching a package `pyproject.toml`; dispatch | tests and verify, tag, GitHub Release, pin propagation |
 | `propagate-pins.yml` | called by `release.yml`; dispatch | downstream pin PRs |
-| `uptime.yml` | every 15 minutes; dispatch | endpoint checks as `uptime` events |
+| `uptime.yml` | every 15 minutes (best-effort: GitHub runs it far less often); dispatch | backstop endpoint checks as `uptime` events |
 | `secrets.yml` | every push and pull request; dispatch | gitleaks over the new commits (a push's commits, or a PR's); a manual run scans the whole history |
 
 All third-party actions are pinned to commit SHAs. Tests use fakes; nothing calls a model or the network.

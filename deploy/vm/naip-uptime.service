@@ -1,0 +1,17 @@
+[Unit]
+Description=naip uptime probe: check each workload's endpoint and send uptime events to Grafana Cloud
+Documentation=https://github.com/bnairn/naip-platform/blob/main/deploy/vm/README.md
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=agent
+Group=agent
+# NAIP_EVENTS_TOKEN comes from 1Password through `op run`, like the loop's other units.
+# /etc/naip/uptime.env.op holds only the reference line (see README.md), never the token itself.
+EnvironmentFile=/etc/naip/op.env
+ExecStart=/usr/bin/op run --env-file=/etc/naip/uptime.env.op -- /usr/bin/python3 -I /usr/local/lib/naip/uptime.py --source vm
+TimeoutStartSec=120
+NoNewPrivileges=yes
+PrivateTmp=yes

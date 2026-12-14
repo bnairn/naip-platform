@@ -31,7 +31,9 @@ uv run --locked python scripts/verify.py   # release metadata: changelog heading
   `template/CLAUDE.md.jinja` is the CLAUDE.md of the generated apps, not of this repo.
 - `scripts/release.py`, `releases/consumers.json`, `.github/workflows/release.yml` and
   `propagate-pins.yml`: tagging and downstream pin PRs (see `docs/RELEASING.md`). `tests/` covers these.
-- `dashboards/build.py`: Grafana dashboards as code. `.github/workflows/uptime.yml`: endpoint checks.
+- `dashboards/build.py`: Grafana dashboards as code. `scripts/uptime.py` + `deploy/vm/`: endpoint checks
+  from a timer on the naip-agents VM (installing it is Bryan's step); `.github/workflows/uptime.yml`: the same
+  checks as a backstop. Change a check in both (`tests/test_uptime.py` compares them).
 - `docs/RELEASING.md`: the release process.
 - `ARCHITECTURE.md`: how the pieces fit, including the event schema the dashboards and naip-control's
   `tools/outcomes.py` depend on. Update it when you change an event, a package's public API or a workflow.

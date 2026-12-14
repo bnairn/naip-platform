@@ -27,3 +27,4 @@ rewriting it.
 | [NP-0012](NP-0012-verify-release-metadata.md) | Release metadata is verified in CI before anything is tagged | 2026-12-14 |
 | [NP-0013](NP-0013-github-app-installation-token.md) | Pin propagation authenticates with a GitHub App installation token | 2026-12-14 |
 | [NP-0014](NP-0014-pin-every-naip-dependency.md) | Apps pin every naip package they install; propagation adds missing pins | 2026-12-14 |
+| [NP-0015](NP-0015-uptime-probe-on-agents-vm.md) | Uptime probes run from the naip-agents VM; GitHub's cron is the backstop | 2026-12-14 |
