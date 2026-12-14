@@ -20,7 +20,7 @@ members = ["packages/*"]
 exclude-newer = "7 days"
 
 [dependency-groups]
-dev = ["pytest>=8", "ruff>=0.8"]
+dev = ["pytest>=8", "ruff>=0.8", "coverage>=7"]
 
 [tool.ruff]
 line-length = 120
@@ -31,3 +31,13 @@ known-first-party = ["naip", "scripts"]
 
 [tool.pytest.ini_options]
 pythonpath = ["."]
+
+# CI runs `coverage run -m pytest` then `coverage report --fail-under=...` (H17).
+# Measure the package sources and the release scripts, not the tests.
+[tool.coverage.run]
+source = ["packages", "scripts"]
+omit = ["*/tests/*"]
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = false
