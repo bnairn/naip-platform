@@ -18,7 +18,7 @@
     "name": "workload",
     "label": "Workload",
     "type": "custom",
-    "query": "ari,chief-of-staff,workgraph,n886b-twin",
+    "query": "ari,chief-of-staff,workgraph,n886b-twin,swon",
     "options": [
      {
       "text": "ari",
@@ -39,11 +39,16 @@
       "text": "n886b-twin",
       "value": "n886b-twin",
       "selected": false
+     },
+     {
+      "text": "swon",
+      "value": "swon",
+      "selected": false
      }
     ],
     "multi": true,
     "includeAll": true,
-    "allValue": "ari|chief-of-staff|workgraph|n886b-twin",
+    "allValue": "ari|chief-of-staff|workgraph|n886b-twin|swon",
     "current": {
      "text": "All",
      "value": "$__all"
