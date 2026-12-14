@@ -30,8 +30,10 @@ jobs:
           records=""
           while IFS='|' read -r workload target method url expect; do
             workload=$(echo "$workload" | xargs)
-            out=$(curl -s -o /dev/null -X "$method" -w '%{http_code} %{time_total}' --max-time 20 "$url" || echo "000 20")
-            code=${out% *}; secs=${out#* }
+            # On failure curl still prints "000 <secs>" for -w, so don't append a fallback: take the first two fields.
+            out=$(curl -s -o /dev/null -X "$method" -w '%{http_code} %{time_total}' --max-time 20 "$url") || true
+            read -r code secs _ <<< "$out" || true
+            code=${code:-000}; secs=${secs:-20}
             status=ok; [ "$code" = "$expect" ] || status=error
             echo "$target: $code in ${secs}s ($status)"
             attrs=$(printf '{"key":"%s","value":{"stringValue":"%s"}},' event uptime workload "$workload" \
