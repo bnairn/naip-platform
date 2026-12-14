@@ -57,5 +57,10 @@ uv run --locked python scripts/verify.py   # release metadata: changelog heading
   did.
 - Packages must not log or trace prompts, model output or user data by default (`NAIP_CAPTURE_PAYLOADS`
   and naip-alerts' `content_free` exist for this). Tests use fakes; no live model calls or API spend.
+- `.github/workflows/secrets.yml` runs gitleaks on every push and PR, over every commit in the PR, so a
+  fix-up commit can't clear a finding. Fake credentials in tests must be short and low-entropy (`"fake-key"`).
+  If it reports a real secret, don't allowlist it or disable the job: report the file, commit and rule (never
+  the value) and leave rotation to Bryan. A false positive goes in `.gitleaksignore` with its fingerprint
+  and a one-line reason.
 - Prices live in one place, `packages/naip-cost/src/naip/cost/pricing.py` (dated `PRICES_AS_OF`). Cite
   the source when you change one.
