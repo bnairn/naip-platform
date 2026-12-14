@@ -129,6 +129,13 @@ write on the repositories listed above. If the secrets are set and the app is mi
 missing install), propagation fails and the tags from that run stay. Fix the app and re-run
 **Propagate pins**.
 
+A re-run force-updates an existing `chore/bump-*` branch from current `main` plus the pin commit. If
+that consumer's `main` changed a file under `.github/workflows` after the branch was first pushed,
+GitHub can reject the force-push: the app has no Workflows permission, and the push updates those
+workflow files relative to the old branch tip. The failure is that one consumer. Delete the stale
+`chore/bump-*` branch and re-run. Granting Workflows write would also allow the push, and would let
+the token edit workflow files, which this job does not need.
+
 ## Local commands
 
 ```bash
