@@ -19,6 +19,7 @@ WORKFLOWS = ROOT / ".github" / "workflows"
 RELEASE = WORKFLOWS / "release.yml"
 PROPAGATE = WORKFLOWS / "propagate-pins.yml"
 UPTIME = WORKFLOWS / "uptime.yml"
+SECRETS = WORKFLOWS / "secrets.yml"
 
 _LEVEL = {"none": 0, "read": 1, "write": 2}
 _KEY = re.compile(r"([A-Za-z0-9_-]+):(.*)$")
@@ -251,6 +252,22 @@ def test_release_permissions_and_propagate_call_pass_static_checks() -> None:
     dry_run = release["on"].children["workflow_dispatch"].children["inputs"].children["dry_run"]
     assert dry_run.children["type"].value == "boolean"
     assert dry_run.children["default"].value == "false"
+
+
+def test_secret_scan_runs_on_every_push_and_pr_with_a_read_only_token() -> None:
+    text = SECRETS.read_text(encoding="utf-8")
+    assert plain_scalar_colon_lines(text) == []
+    tree = parse_workflow(text)
+    assert {"push", "pull_request", "workflow_dispatch"} <= set(tree["on"].children)
+    assert tree["on"].children["push"].children == {}  # no branch filter: feature branches are scanned too
+    assert permission_map(tree["permissions"]) == {"contents": "read", "pull-requests": "read"}
+    job = tree["jobs"].children["gitleaks"]
+    assert permission_map(job.children.get("permissions")) is None
+    assert "fetch-depth: 0" in text
+    uses = re.findall(r"uses:\s*(\S+)", text)
+    assert any(ref.startswith("gitleaks/gitleaks-action@") for ref in uses)
+    for ref in uses:
+        assert re.fullmatch(r"[\w.-]+/[\w.-]+@[0-9a-f]{40}", ref), ref
 
 
 def uptime_parse_snippet() -> str:

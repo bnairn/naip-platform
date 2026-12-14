@@ -3,7 +3,7 @@
 What is built on `main` as of 2026-12-14. For usage see the [README](README.md); for the release steps see
 [docs/RELEASING.md](docs/RELEASING.md); for why things are this way see [decisions/](decisions/README.md).
 
-naip-platform is not a service. Nothing here runs on its own except four GitHub Actions workflows. It holds:
+naip-platform is not a service. Nothing here runs on its own except five GitHub Actions workflows. It holds:
 
 1. Five Python libraries (`packages/naip-*`) that the apps install from tagged GitHub archives.
 2. A copier template (`template/`, `copier.yml`) for new apps.
@@ -269,6 +269,7 @@ No test renders the template. The template's CI and deploy run plain `uv sync` a
 | `release.yml` | push to `main` touching a package `pyproject.toml`; dispatch | tests and verify, tag, GitHub Release, pin propagation |
 | `propagate-pins.yml` | called by `release.yml`; dispatch | downstream pin PRs |
 | `uptime.yml` | every 15 minutes; dispatch | endpoint checks as `uptime` events |
+| `secrets.yml` | every push and pull request; dispatch | gitleaks over the new commits (a push's commits, or a PR's); a manual run scans the whole history |
 
 All third-party actions are pinned to commit SHAs. Tests use fakes; nothing calls a model or the network.
 
