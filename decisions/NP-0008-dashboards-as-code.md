@@ -1,5 +1,8 @@
 # NP-0008: Grafana dashboards as code; uptime checks as events from GitHub Actions
 
+> 2026-12-14: the uptime part is amended by [NP-0015](NP-0015-uptime-probe-on-agents-vm.md). The checks run from
+> the naip-agents VM every 5 minutes, and `uptime.yml` is the backstop.
+
 **Status:** Accepted. **Date:** 2026-12-11 (6c80a38, "Grafana dashboards as code, and 15-minute uptime checks as
 events"). n886b-twin was added to the workload list on 2026-12-13 (5aa64ac, d5547b5).
 

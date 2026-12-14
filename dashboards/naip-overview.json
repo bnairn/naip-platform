@@ -426,7 +426,7 @@
   },
   {
    "type": "row",
-   "title": "Uptime (checked every 15 minutes)",
+   "title": "Uptime (share of probes ok: every 5 minutes from the agents VM, plus GitHub's backstop)",
    "id": 8,
    "collapsed": false,
    "gridPos": {

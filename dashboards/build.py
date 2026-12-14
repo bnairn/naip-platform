@@ -174,7 +174,7 @@ def overview() -> dict:
         f'sum(count_over_time({ev("http", "| status_code >= 500")} [$__range])) or vector(0)')], 4, 4,
           unit="short", options=STAT, thresholds=GREEN_RED)
 
-    b.row("Uptime (checked every 15 minutes)")
+    b.row("Uptime (share of probes ok: every 5 minutes from the agents VM, plus GitHub's backstop)")
     b.add("bargauge", "Availability by endpoint", [instant(
         f'100 * sum by (target) (count_over_time({ev("uptime", "| status=" + chr(34) + "ok" + chr(34))} [$__range])) '
         f'/ sum by (target) (count_over_time({ev("uptime")} [$__range]))', "{{target}}")], 12, 6, unit="percent",

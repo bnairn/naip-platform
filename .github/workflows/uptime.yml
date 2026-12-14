@@ -1,6 +1,8 @@
-# Uptime checks for every naip workload, every 15 minutes. Each check is sent to Grafana Cloud as an
-# "uptime" event (target, ok/error, HTTP status, response time) for the naip dashboards.
+# Uptime checks for every naip workload. Each check is sent to Grafana Cloud as an "uptime" event
+# (target, ok/error, HTTP status, response time, source=github) for the naip dashboards.
 # Numbers only. Needs repo secret NAIP_EVENTS_TOKEN (Grafana Cloud OTLP token).
+# A backstop: GitHub ran this */15 cron 4 times in 45 hours (#14). The main probe is scripts/uptime.py on the
+# naip-agents VM every 5 minutes (deploy/vm/). Keep the checks below equal to CHECKS there (tests/test_uptime.py).
 name: Uptime
 
 on:
@@ -38,7 +40,7 @@ jobs:
             echo "$target: $code in ${secs}s ($status)"
             attrs=$(printf '{"key":"%s","value":{"stringValue":"%s"}},' event uptime workload "$workload" \
               component uptime-check target "$target" status "$status" status_code "$code" duration_s "$secs" \
-              environment production | sed 's/,$//')
+              environment production source github | sed 's/,$//')
             rec=$(printf '{"timeUnixNano":"%s","severityText":"INFO","body":{"stringValue":"uptime"},"attributes":[%s]}' \
               "$(date +%s%N)" "$attrs")
             records="${records:+$records,}$rec"

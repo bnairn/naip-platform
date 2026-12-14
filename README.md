@@ -76,8 +76,9 @@ environment outside iCloud (`UV_PROJECT_ENVIRONMENT=~/.venvs/naip-platform`).
 **naip: overview** (all workloads: uptime, cost, runs, failures, latency) and **naip: workload detail**
 (one workload: cost by model and purpose, jobs, LLM calls, routes, recent runs and errors, with links to
 the trace in Langfuse). `python dashboards/build.py --apply` uploads them (needs `GRAFANA_URL` and
-`GRAFANA_SA_TOKEN`). `.github/workflows/uptime.yml` checks each workload's endpoint every 15 minutes and
-sends the result as an `uptime` event.
+`GRAFANA_SA_TOKEN`). `scripts/uptime.py` checks each workload's endpoint every 5 minutes from a systemd timer
+on the naip-agents VM (install steps in [deploy/vm/](deploy/vm/README.md)) and sends the result as an `uptime`
+event. `.github/workflows/uptime.yml` runs the same checks on GitHub's best-effort 15-minute cron as a backstop.
 
 ## naip-llm: one way to call a model
 
