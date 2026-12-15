@@ -1,6 +1,6 @@
 # NP-0017: Publish the naip packages to PyPI with Trusted Publishing
 
-- Status: Proposed
+- Status: Accepted (2026-12-15, Bryan merged naip-platform#49; all seven packages published the same day)
 - Date: 2026-12-15
 
 ## Context

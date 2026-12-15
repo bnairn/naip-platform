@@ -1,7 +1,6 @@
 # NP-0016: One Neo4j client: managed transactions, narrow retries, step spans with masked queries
 
-**Status:** Proposed (2026-12-15), in the PR for naip-platform#33. Accepted when Bryan merges it, which is
-also the naip-neo4j 0.1.0 release.
+**Status:** Accepted (2026-12-15, Bryan merged naip-platform#48, the naip-neo4j 0.1.0 release).
 
 **Context.** Four apps and services each have their own Neo4j driver and session code (#33). The most mature
 is workgraph's `db.py`: Aura-tuned driver settings, added after a drain died an hour in with `SessionExpired`
