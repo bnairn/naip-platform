@@ -240,6 +240,11 @@ def test_release_permissions_and_propagate_call_pass_static_checks() -> None:
     assert propagate_job.children["uses"].value == "./.github/workflows/propagate-pins.yml"
     assert input_refs(propagate_job.children["if"].value) == set()
     assert "github.event.inputs.dry_run != 'true'" in propagate_job.children["if"].value
+    # Apps that require naip packages from PyPI can only lock a version once publish has uploaded it,
+    # and a failed upload must not stop the URL-pinned apps' PRs (naip-platform#50).
+    assert propagate_job.children["needs"].value == "[release, publish]"
+    propagate_if = propagate_job.children["if"].value
+    assert propagate_if.startswith("\"!cancelled() && needs.release.result == 'success'")
 
     caller_perms = permission_map(propagate_job.children["permissions"])
     assert caller_perms == {"contents": "read"}

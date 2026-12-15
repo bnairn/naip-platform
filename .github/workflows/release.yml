@@ -71,9 +71,12 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: python3 scripts/release.py cut-releases
 
+  # Runs after publish: an app that requires naip packages from PyPI (naip-platform#50) can only lock a
+  # version once it is uploaded. !cancelled() keeps URL-pinned apps' PRs coming when one upload fails;
+  # a PyPI-pinned app then fails its `uv lock` in this job, which says which consumer to redo.
   propagate:
-    needs: release
-    if: needs.release.outputs.has_releases == 'true' && github.event.inputs.dry_run != 'true'
+    needs: [release, publish]
+    if: "!cancelled() && needs.release.result == 'success' && needs.release.outputs.has_releases == 'true' && github.event.inputs.dry_run != 'true'"
     permissions:
       contents: read
     uses: ./.github/workflows/propagate-pins.yml

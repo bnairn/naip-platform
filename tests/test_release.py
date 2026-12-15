@@ -730,3 +730,75 @@ def test_upsert_pr_names_the_branch_explicitly(tmp_path: Path, monkeypatch: pyte
     view, create = calls
     assert view[:4] == ["gh", "pr", "view", branch]
     assert create[create.index("--head") + 1] == branch
+
+
+# ---- PyPI version ranges (NP-0017, naip-platform#50) ----------------------------------------------
+
+
+def pypi_pyproject(*reqs: str) -> str:
+    lines = "".join(f'    "{req}",\n' for req in reqs)
+    return f'[project]\nname = "app"\nversion = "1.0.0"\ndependencies = [\n    "httpx>=0.27",\n{lines}]\n'
+
+
+@pytest.mark.parametrize(
+    ("version", "expected"),
+    [("0.6.0", ">=0.6.0,<0.7"), ("0.6.2", ">=0.6.2,<0.7"), ("0.10.1", ">=0.10.1,<0.11"), ("1.2.3", ">=1.2.3,<2")],
+)
+def test_version_range_stops_before_the_next_breaking_version(version: str, expected: str) -> None:
+    assert rel.version_range(version) == expected
+
+
+@pytest.mark.parametrize(
+    ("before", "after"),
+    [
+        ('"naip-obs>=0.6.0,<0.7"', '"naip-obs>=0.7.0,<0.8"'),
+        ('"naip-obs>=0.6,<0.7"', '"naip-obs>=0.7.0,<0.8"'),
+        ('"naip-obs >= 0.6.0, < 0.7"', '"naip-obs >=0.7.0,<0.8"'),
+        ('"naip-obs[cost]>=0.6.0,<0.7"', '"naip-obs[cost]>=0.7.0,<0.8"'),
+        ("'naip-obs~=0.6.0'", "'naip-obs>=0.7.0,<0.8'"),
+        ('"naip-obs>=0.6.0,<0.7; python_version >= \'3.12\'"', '"naip-obs>=0.7.0,<0.8; python_version >= \'3.12\'"'),
+        ('dev = ["pytest>=8", "naip-obs==0.6.0"]', 'dev = ["pytest>=8", "naip-obs>=0.7.0,<0.8"]'),
+    ],
+)
+def test_bump_pin_rewrites_a_pypi_range(before: str, after: str) -> None:
+    updated, changed = rel.bump_pin(before + "\n", "naip-obs", "naip-obs-v0.7.0")
+    assert (updated, changed) == (after + "\n", True)
+
+
+def test_pypi_range_leaves_lookalikes_alone() -> None:
+    content = (
+        '# "naip-obs>=0.5" was the old pin\n'
+        '    "naip-obs-extra>=0.6.0,<0.7",\n'
+        '    "naip-obs",\n'
+        '    "naip-obs>=0.7.0,<0.8",\n'
+    )
+    assert rel.bump_pin(content, "naip-obs", "naip-obs-v0.7.0") == (content, False)
+
+
+def test_applicable_releases_reads_pypi_ranges() -> None:
+    content = pypi_pyproject("naip-obs>=0.6.0,<0.7", "naip-llm>=0.3.0,<0.4")
+    releases = [
+        rel.release_for("naip-obs", "0.6.1"),
+        rel.release_for("naip-llm", "0.3.0"),
+        rel.release_for("naip-cost", "0.3.0"),
+    ]
+    selected, skipped = rel.applicable_releases(content, releases)
+    assert [r.package for r in selected] == ["naip-obs"]
+    assert skipped == ["naip-llm already at naip-llm-v0.3.0", "does not pin naip-cost"]
+    updated, changed = rel.bump_releases(content, selected)
+    assert changed and '"naip-obs>=0.6.1,<0.7"' in updated and '"naip-llm>=0.3.0,<0.4"' in updated
+
+
+def test_pypi_consumers_get_no_extra_pins() -> None:
+    # PyPI resolves naip-obs's dependency on naip-config; the app doesn't list it.
+    content = pypi_pyproject("naip-obs>=0.6.0,<0.7")
+    release = rel.release_for("naip-obs", "0.6.0", "packages/naip-obs")
+    assert rel.add_missing_pins(content, [release], META, TAGS) == (content, [])
+
+
+def test_a_url_consumer_with_a_range_pinned_dependency_needs_no_new_pin() -> None:
+    content = consumer_pyproject(("naip-obs", "naip-obs-v0.6.0")).replace(
+        '    "httpx>=0.27",\n', '    "httpx>=0.27",\n    "naip-config>=0.1.0,<0.2",\n'
+    )
+    release = rel.release_for("naip-obs", "0.6.0", "packages/naip-obs")
+    assert rel.add_missing_pins(content, [release], META, TAGS) == (content, [])

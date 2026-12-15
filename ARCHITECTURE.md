@@ -237,7 +237,8 @@ naip-obs @ https://github.com/bnairn/naip-platform/archive/refs/tags/naip-obs-v0
 ```
 
 Since NP-0017, each new release is also published to PyPI by `release.yml` (Trusted Publishing, built from
-the tag); the apps still install from the tag URLs until they migrate. A tag is the release: an app's lock resolves the archive URL, so changing what an
+the tag); the apps still install from the tag URLs until they migrate (naip-platform#50), one app at a time,
+to ranges such as `naip-obs>=0.6.0,<0.7`. Pin propagation bumps both forms. A tag is the release: an app's lock resolves the archive URL, so changing what an
 app runs means a new tag and a pin bump in that app.
 
 ## Releases
@@ -249,11 +250,14 @@ merge to main touching packages/naip-*/pyproject.toml
                  scripts/verify.py                         (changelog heading per version, uv.lock, consumers.json)
        release:  scripts/release.py detect-releases        (versions with no <pkg>-v<version> tag on origin)
                  scripts/release.py cut-releases           (lightweight tag + GitHub Release from CHANGELOG.md)
-       propagate (if anything was tagged):
+       publish (if anything was tagged, one job per package):
+                 uv build from the tag, upload to PyPI with Trusted Publishing (NP-0017)
+       propagate (if anything was tagged, after publish, even if an upload failed):
                  propagate-pins.yml mints a GitHub App installation token, then
                  scripts/release.py propagate
                    for each repo in releases/consumers.json that pins the package:
-                   clone, rewrite the pin, add pins for naip deps it now needs (NP-0014),
+                   clone, rewrite the pin (tag URL, or PyPI range ">=<version>,<next breaking>"),
+                   add pins for naip deps it now needs (URL-pinned apps only, NP-0014),
                    uv lock, push chore/bump-<pkg>-<version>, open/update a PR
 ```
 
