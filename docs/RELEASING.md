@@ -29,9 +29,9 @@ Each package under `packages/naip-*` is versioned on its own. The version in
    (`skip-existing` makes that safe).
 5. When one or more tags were cut, it calls `.github/workflows/propagate-pins.yml`, after `publish` has
    finished, because an app that requires naip packages from PyPI can only lock a version once it is uploaded.
-   It runs even when an upload failed, so apps on URL pins still get their PRs; an app on PyPI ranges then
-   fails its `uv lock` in that job. After re-running the failed publish job, re-run propagation for that
-   package by hand (below).
+   It runs even when an upload failed, so the other packages' PRs still open; an app that requires the
+   package whose upload failed fails its `uv lock` in that job. After re-running the failed publish job,
+   re-run propagation for that package by hand (below).
 
 **A new package needs a PyPI pending publisher before its first release** (Bryan, once per name): on
 pypi.org, **Your account → Publishing → Add a new pending publisher → GitHub**, with the package name, owner
@@ -49,12 +49,13 @@ filter applies only to `push`, so **Actions → Release → Run workflow** works
 when that click did not change a `pyproject.toml`. Use it to publish a release whose push failed
 before the tag was created (for example `naip-alerts-v0.1.0`).
 
-Current versions that already have tags (`naip-obs-v0.5.0`, `naip-cost-v0.2.0`, `naip-llm-v0.2.3`,
-`naip-evals-v0.1.0`, and the older tags) are left alone. Merging this workflow does not retag them.
+Versions that already have tags (`naip-obs-v0.6.0`, `naip-cost-v0.3.0`, `naip-llm-v0.3.0`,
+`naip-evals-v0.1.1`, `naip-alerts-v0.2.0`, `naip-config-v0.1.1`, `naip-neo4j-v0.1.1`, and the older tags)
+are left alone. Re-running the workflow does not retag them.
 
 ## Downstream pin PRs
 
-`releases/consumers.json` lists the apps that pin this repo, and the `pyproject.toml` to edit:
+`releases/consumers.json` lists the apps that require naip packages, and the `pyproject.toml` to edit:
 
 | Repo | File |
 |---|---|
@@ -68,37 +69,28 @@ For each consumer that pins a package from this release, the workflow clones the
 runs `uv lock` in the directory that holds that `pyproject.toml`, and opens or updates a pull request
 against `main`. One package uses the branch `chore/bump-<pkg>-<version>`. Several packages cut in
 the same push share one PR on `chore/bump-<pkg>-<version>+<pkg>-<version>` (names sorted). The PR
-links each tag and quotes the changelog. A consumer that does not pin the package, or is already on
-that tag, is skipped.
+links each tag and quotes the changelog. A consumer that does not require the package, or is already on
+that version's range, is skipped.
 
-Pins that are updated:
+The apps require the naip packages from PyPI (NP-0017, naip-platform#50) as a quoted requirement with a
+version specifier, one per line or in a one-line array: `"naip-obs>=0.6.0,<0.7"`. The bump replaces the
+specifier with the range from the released version up to the next breaking one: `>=0.7.0,<0.8` for 0.7.0,
+`>=1.2.0,<2` for 1.2.0. Extras (`naip-llm[openai]`), the environment marker and the rest of the line stay.
+The floor rises on every release, including a patch, so the bump PR is what moves the app's `uv.lock`.
 
-- `https://github.com/bnairn/naip-platform/archive/refs/tags/<tag>.tar.gz#subdirectory=packages/<pkg>` (what the apps use today)
-- `git+https://github.com/bnairn/naip-platform.git@<tag>#subdirectory=packages/<pkg>`
-- the same URLs as `.zip`, without `#subdirectory`, with extras (`naip-llm[openai]`), or as a
-  `{ git = "...", tag = "..." }` / `rev` table
+A requirement with no specifier (`"naip-config"`) is left alone and the app is skipped for that package. An
+app only lists the naip packages it imports; PyPI resolves the naip packages those depend on.
 
-- a PyPI requirement with a version specifier, quoted, one per line or in a one-line array:
-  `"naip-obs>=0.6.0,<0.7"` (the form the apps are moving to, naip-platform#50)
+Propagation fails for a consumer that still installs a naip package from a naip-platform GitHub URL (a tag
+archive, `git+https`, or a `{ git = ... }` table, the pins used before #50), with a message naming the
+package. Move it to a PyPI range by hand. The URL-rewriting code and NP-0014's "add a pin for each new naip
+dependency" step were removed once every consumer had moved.
 
-The subdirectory fragment and the rest of the line are left as they are. Only the tag changes. A PyPI
-requirement becomes the range from the released version up to the next breaking one: `>=0.7.0,<0.8` for
-0.7.0, `>=1.2.0,<2` for 1.2.0. Its extras and environment marker stay. The floor rises on every release,
-including a patch, so the bump PR is what moves the app's `uv.lock`, the same as for a URL pin.
-
-An app on PyPI ranges with a supply-chain cooldown (`[tool.uv] exclude-newer = "7 days"`, NP-0004, as the
-template sets) has to exempt the naip packages, or its `uv lock` can't see a release for 7 days and the bump
-PR fails. List each naip package the app installs, directly or not:
-`exclude-newer-package = { naip-obs = false, naip-config = false, ... }`. Tag URLs had no upload date, so
-the cooldown never applied to them (NP-0004).
-
-**New naip dependencies get pinned too (NP-0014), for apps on URL pins.** An app that installs naip packages
-from tag URLs has to list each one directly. An app that requires them from PyPI needs nothing added: PyPI
-resolves the dependency. For a URL-pinned app, when a bumped package needs a naip package the consumer doesn't pin yet
-(directly or through another naip package), the same PR adds a pin for it at its current tag, copying the
-format of the pin next to it. Release a new package before anything that depends on it: propagation fails
-for a dependency that has no tag yet, and for pins it can't copy safely (several items on one line, or no
-`subdirectory` fragment), with a message saying what to add by hand.
+An app with a supply-chain cooldown (`[tool.uv] exclude-newer = "7 days"`, NP-0004, as the template sets)
+has to exempt the naip packages, or its `uv lock` can't see a release for 7 days and the bump PR fails. List
+each naip package the app installs, directly or not:
+`exclude-newer-package = { naip-obs = false, naip-config = false, ... }`. The template does this for the
+packages it installs.
 
 To preview one pin bump without pushing:
 
@@ -110,18 +102,19 @@ The manifest is the allowlist. A repo that is not listed there is not cloned.
 
 ### Add a consumer
 
-When another app starts pinning naip tags, add a row:
+When another app starts requiring naip packages, add a row:
 
 ```json
 { "repo": "bnairn/another-app", "pyproject": "pyproject.toml", "base": "main" }
 ```
 
-Use the path of the `pyproject.toml` that contains the pin (`api/pyproject.toml` for an app whose
+Use the path of the `pyproject.toml` that contains the requirements (`api/pyproject.toml` for an app whose
 project lives in a subdirectory). Install the GitHub App below on that repository as well, and add
 the `owner/name` to the `repositories` list in `.github/workflows/propagate-pins.yml`. A test fails
 when that list and this manifest disagree.
 
-Template pins in `copier.yml` stay manual. New apps copied from the template pick up the defaults there.
+Template pins in `copier.yml` stay manual: move them with every release (`tests/test_template.py` fails
+while they differ from the package versions). New apps copied from the template get those versions as ranges.
 
 ## One-time GitHub App
 
@@ -182,4 +175,5 @@ python3 scripts/release.py bump-pin --package naip-llm --tag naip-llm-v0.2.2 --f
 ```
 
 `detect-releases` prints JSON. In GitHub Actions it also writes `has_releases`, `count`, and `releases`
-to `GITHUB_OUTPUT`. `bump-pin --inplace` prints `changed=true` or `changed=false`.
+to `GITHUB_OUTPUT`. `bump-pin` moves the PyPI range of the tag's package; with `--inplace` it prints
+`changed=true` or `changed=false`.

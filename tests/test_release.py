@@ -11,6 +11,7 @@ import scripts.release as rel
 
 ROOT = Path(__file__).resolve().parents[1]
 
+# The URL pins the apps used before NP-0017 (naip-platform#50). propagate refuses them now.
 ARCHIVE = (
     "https://github.com/bnairn/naip-platform/archive/refs/tags/{tag}.tar.gz#subdirectory=packages/{pkg}"
 )
@@ -56,210 +57,72 @@ def commit_all(repo: Path, message: str = "init") -> str:
 
 
 @pytest.mark.parametrize(
-    ("before", "package", "tag", "after"),
+    "line",
     [
-        (
-            '    "naip-llm @ '
-            + ARCHIVE.format(tag="naip-llm-v0.2.1", pkg="naip-llm")
-            + '",\n',
-            "naip-llm",
-            "naip-llm-v0.2.2",
-            '    "naip-llm @ '
-            + ARCHIVE.format(tag="naip-llm-v0.2.2", pkg="naip-llm")
-            + '",\n',
-        ),
-        (
-            '"naip-obs @ https://github.com/bnairn/naip-platform/archive/refs/tags/'
-            + 'naip-obs-v0.4.0.zip#subdirectory=packages/naip-obs"\n',
-            "naip-obs",
-            "naip-obs-v0.5.0",
-            '"naip-obs @ https://github.com/bnairn/naip-platform/archive/refs/tags/'
-            + 'naip-obs-v0.5.0.zip#subdirectory=packages/naip-obs"\n',
-        ),
-        (
-            "naip-cost @ https://github.com/bnairn/naip-platform/archive/naip-cost-v0.1.0.tar.gz"
-            + "#subdirectory=packages/naip-cost\n",
-            "naip-cost",
-            "naip-cost-v0.2.0",
-            "naip-cost @ https://github.com/bnairn/naip-platform/archive/naip-cost-v0.2.0.tar.gz"
-            + "#subdirectory=packages/naip-cost\n",
-        ),
-        (
-            "    'naip-llm @ " + GIT_PIN.format(tag="naip-llm-v0.2.1", pkg="naip-llm") + "',\n",
-            "naip-llm",
-            "naip-llm-v0.2.2",
-            "    'naip-llm @ " + GIT_PIN.format(tag="naip-llm-v0.2.2", pkg="naip-llm") + "',\n",
-        ),
-        (
-            "naip-llm @ git+https://github.com/bnairn/naip-platform.git@naip-llm-v0.2.1\n",
-            "naip-llm",
-            "naip-llm-v0.2.2",
-            "naip-llm @ git+https://github.com/bnairn/naip-platform.git@naip-llm-v0.2.2\n",
-        ),
-        (
-            "naip-cost @ git+ssh://git@github.com/bnairn/naip-platform.git@naip-cost-v0.1.0"
-            + "#subdirectory=packages/naip-cost\n",
-            "naip-cost",
-            "naip-cost-v0.2.0",
-            "naip-cost @ git+ssh://git@github.com/bnairn/naip-platform.git@naip-cost-v0.2.0"
-            + "#subdirectory=packages/naip-cost\n",
-        ),
-        (
-            "naip-evals @ https://github.com/bnairn/naip-platform.git@naip-evals-v0.1.0"
-            + "#subdirectory=packages/naip-evals\n",
-            "naip-evals",
-            "naip-evals-v0.1.1",
-            "naip-evals @ https://github.com/bnairn/naip-platform.git@naip-evals-v0.1.1"
-            + "#subdirectory=packages/naip-evals\n",
-        ),
-        (
-            '    "naip-llm[openai] @ ' + GIT_PIN.format(tag="naip-llm-v0.2.1", pkg="naip-llm") + '",  # pin\n',
-            "naip-llm",
-            "naip-llm-v0.2.2",
-            '    "naip-llm[openai] @ ' + GIT_PIN.format(tag="naip-llm-v0.2.2", pkg="naip-llm") + '",  # pin\n',
-        ),
-        (
-            "naip-llm  @ " + ARCHIVE.format(tag="naip-llm-v0.2.1", pkg="naip-llm") + "\n",
-            "naip-llm",
-            "naip-llm-v0.2.2",
-            "naip-llm  @ " + ARCHIVE.format(tag="naip-llm-v0.2.2", pkg="naip-llm") + "\n",
-        ),
-        (
-            "naip-llm @ " + GIT_PIN.format(tag="naip-llm-v0.2.1", pkg="naip-llm") + ' ; python_version >= "3.11"\n',
-            "naip-llm",
-            "naip-llm-v0.2.2",
-            "naip-llm @ " + GIT_PIN.format(tag="naip-llm-v0.2.2", pkg="naip-llm") + ' ; python_version >= "3.11"\n',
-        ),
-        (
-            "naip-llm @ git+https://github.com/bnairn/naip-platform.git@naip-llm-v0.2.1"
-            + "#egg=naip-llm&subdirectory=packages/naip-llm\n",
-            "naip-llm",
-            "naip-llm-v0.2.2",
-            "naip-llm @ git+https://github.com/bnairn/naip-platform.git@naip-llm-v0.2.2"
-            + "#egg=naip-llm&subdirectory=packages/naip-llm\n",
-        ),
-        (
-            "naip-llm @ " + ARCHIVE.format(tag="naip-llm-v0.2.1", pkg="custom/naip-llm") + "\n",
-            "naip-llm",
-            "naip-llm-v0.2.2",
-            "naip-llm @ " + ARCHIVE.format(tag="naip-llm-v0.2.2", pkg="custom/naip-llm") + "\n",
-        ),
-        (
-            'naip-llm = { git = "https://github.com/bnairn/naip-platform.git", '
-            + 'tag = "naip-llm-v0.2.1", subdirectory = "packages/naip-llm" }\n',
-            "naip-llm",
-            "naip-llm-v0.2.2",
-            'naip-llm = { git = "https://github.com/bnairn/naip-platform.git", '
-            + 'tag = "naip-llm-v0.2.2", subdirectory = "packages/naip-llm" }\n',
-        ),
-        (
-            "naip-obs = { git = 'https://github.com/bnairn/naip-platform.git', "
-            + "rev = 'naip-obs-v0.4.0', subdirectory = 'pkg/naip-obs' }\n",
-            "naip-obs",
-            "naip-obs-v0.5.0",
-            "naip-obs = { git = 'https://github.com/bnairn/naip-platform.git', "
-            + "rev = 'naip-obs-v0.5.0', subdirectory = 'pkg/naip-obs' }\n",
-        ),
+        '    "naip-llm @ ' + ARCHIVE.format(tag="naip-llm-v0.2.1", pkg="naip-llm") + '",',
+        "    'naip-llm[openai] @ " + GIT_PIN.format(tag="naip-llm-v0.2.1", pkg="naip-llm") + "',",
+        "naip-llm  @ git+ssh://git@github.com/bnairn/naip-platform.git@naip-llm-v0.2.1",
+        'naip-llm = { git = "https://github.com/bnairn/naip-platform.git", tag = "naip-llm-v0.2.1" }',
+        'dependencies = ["httpx", "naip-llm @ ' + ARCHIVE.format(tag="naip-llm-v0.2.1", pkg="naip-llm") + '"]',
     ],
 )
-def test_bump_pin_formats(before: str, package: str, tag: str, after: str) -> None:
-    updated, changed = rel.bump_pin(before, package, tag)
-    assert changed is True
-    assert updated == after
-    assert rel.current_pin_tags(updated, package) == [tag]
+def test_url_pins_are_found(line: str) -> None:
+    assert rel.url_pins('[project]\n' + line + '\n') == ["naip-llm"]
 
 
-def test_already_current_pin_is_unchanged() -> None:
+def test_url_pins_ignore_ranges_comments_and_other_urls() -> None:
     content = (
-        '    "naip-llm @ '
-        + ARCHIVE.format(tag="naip-llm-v0.2.2", pkg="naip-llm")
-        + '",\n'
-        "naip-llm @ " + GIT_PIN.format(tag="naip-llm-v0.2.2", pkg="naip-llm") + "\n"
-    )
-    updated, changed = rel.bump_pin(content, "naip-llm", "naip-llm-v0.2.2")
-    assert changed is False
-    assert updated == content
-
-
-def test_unrelated_requirements_are_left_alone() -> None:
-    content = (
-        'dependencies = [\n'
-        '    "naip-obs>=0.4.0",\n'
+        "# naip packages come from PyPI; naip-platform's release script bumps these ranges.\n"
+        '# "naip-llm @ ' + ARCHIVE.format(tag="naip-llm-v0.2.1", pkg="naip-llm") + '" was the old pin\n'
+        '    "naip-llm>=0.3.0,<0.4",\n'
         '    "naip-llm @ https://example.com/naip-llm-v0.1.0.tar.gz",\n'
-        '    "other @ git+https://github.com/other/naip-platform.git@naip-llm-v0.1.0",\n'
-        ']\n'
+        'Source = "https://github.com/bnairn/naip-platform"\n'
     )
-    updated, changed = rel.bump_pin(content, "naip-llm", "naip-llm-v0.2.2")
-    assert changed is False
-    assert updated == content
-    assert rel.current_pin_tags(content, "naip-llm") == []
+    assert rel.url_pins(content) == []
 
 
-def test_bumping_one_package_leaves_the_others() -> None:
-    content = (
-        '    "naip-obs @ ' + ARCHIVE.format(tag="naip-obs-v0.4.0", pkg="naip-obs") + '",\n'
-        '    "naip-llm @ ' + GIT_PIN.format(tag="naip-llm-v0.2.1", pkg="naip-llm") + '",\n'
-    )
-    updated, changed = rel.bump_pin(content, "naip-llm", "naip-llm-v0.2.2")
-    assert changed is True
-    assert "naip-obs-v0.4.0" in updated
-    assert "naip-llm-v0.2.1" not in updated
-    assert "subdirectory=packages/naip-llm" in updated
-    assert "subdirectory=packages/naip-obs" in updated
+def test_a_url_pin_is_not_rewritten() -> None:
+    content = '    "naip-llm @ ' + ARCHIVE.format(tag="naip-llm-v0.2.1", pkg="naip-llm") + '",\n'
+    assert rel.bump_pin(content, "naip-llm", "naip-llm-v0.3.0") == (content, False)
+    selected, skipped = rel.applicable_releases(content, [rel.release_for("naip-llm", "0.3.0")])
+    assert (selected, skipped) == ([], ["does not pin naip-llm"])
 
 
 def test_multiple_packages_bumped_in_one_change() -> None:
     """One consumer PR can carry every package cut in the same release."""
-    content = "\n".join([
-        "[project]",
-        "dependencies = [",
-        '    "naip-obs @ ' + ARCHIVE.format(tag="naip-obs-v0.4.0", pkg="naip-obs") + '",',
-        '    "naip-cost @ ' + ARCHIVE.format(tag="naip-cost-v0.2.0", pkg="naip-cost") + '",',
-        '    "naip-llm[openai] @ ' + GIT_PIN.format(tag="naip-llm-v0.2.1", pkg="naip-llm") + '",',
-        "]",
-        "[dependency-groups]",
-        "dev = [",
-        '    "naip-evals @ ' + ARCHIVE.format(tag="naip-evals-v0.1.0", pkg="naip-evals") + '",',
-        "]",
-        "",
-    ])
+    content = """[project]
+dependencies = [
+    "naip-obs>=0.5.0,<0.6",
+    "naip-cost>=0.2.0,<0.3",
+    "naip-llm[openai]>=0.2.1,<0.3",
+]
+[dependency-groups]
+dev = [
+    "naip-evals>=0.1.0,<0.2",
+]
+"""
     releases = [
         rel.release_for("naip-llm", "0.2.2"),
-        rel.release_for("naip-obs", "0.5.0"),
+        rel.release_for("naip-obs", "0.6.0"),
         rel.release_for("naip-evals", "0.1.1"),
     ]
-    updated, changed = rel.bump_releases(content, releases)
-    assert changed is True
-    assert "naip-obs-v0.5.0" in updated
-    assert "naip-llm-v0.2.2" in updated
-    assert "naip-llm[openai]" in updated
-    assert "naip-evals-v0.1.1" in updated
-    assert "naip-cost-v0.2.0" in updated
-    assert "naip-obs-v0.4.0" not in updated
-    assert "subdirectory=packages/naip-llm" in updated
     selected, skipped = rel.applicable_releases(content, releases)
     assert [item.package for item in selected] == ["naip-llm", "naip-obs", "naip-evals"]
     assert skipped == []
+    updated, changed = rel.bump_releases(content, releases)
+    assert changed is True
+    assert '"naip-obs>=0.6.0,<0.7"' in updated
+    assert '"naip-llm[openai]>=0.2.2,<0.3"' in updated
+    assert '"naip-evals>=0.1.1,<0.2"' in updated
+    assert '"naip-cost>=0.2.0,<0.3"' in updated
     again, changed_again = rel.bump_releases(updated, releases)
     assert changed_again is False
     assert again == updated
 
 
-def test_table_tag_wins_over_rev() -> None:
-    content = (
-        'naip-llm = { git = "https://github.com/bnairn/naip-platform.git", '
-        'tag = "naip-llm-v0.2.1", rev = "naip-llm-v0.2.1", subdirectory = "packages/naip-llm" }\n'
-    )
-    updated, changed = rel.bump_pin(content, "naip-llm", "naip-llm-v0.2.2")
-    assert changed is True
-    assert 'tag = "naip-llm-v0.2.2"' in updated
-    assert 'rev = "naip-llm-v0.2.1"' in updated
-    assert 'subdirectory = "packages/naip-llm"' in updated
-
-
 def test_bump_pin_rejects_a_bad_tag() -> None:
     with pytest.raises(ValueError):
-        rel.bump_pin("naip-llm @ " + GIT_PIN.format(tag="naip-llm-v0.2.1", pkg="naip-llm"), "naip-llm", "naip-llm v0.2.2")
+        rel.bump_pin('"naip-llm>=0.2.1,<0.3"', "naip-llm", "naip-llm v0.2.2")
 
 
 CHANGELOG = """# Changelog
@@ -558,13 +421,10 @@ def test_release_from_tag_rejects_a_mismatch() -> None:
 
 def test_bump_pin_cli_inplace(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     path = tmp_path / "pyproject.toml"
-    path.write_text(
-        '"naip-llm @ ' + GIT_PIN.format(tag="naip-llm-v0.2.1", pkg="naip-llm") + '"\n',
-        encoding="utf-8",
-    )
+    path.write_text('"naip-llm>=0.2.1,<0.3"\n', encoding="utf-8")
     assert rel.main(["bump-pin", "--package", "naip-llm", "--tag", "naip-llm-v0.2.2", "--file", str(path), "--inplace"]) == 0
     assert capsys.readouterr().out.strip() == "changed=true"
-    assert "naip-llm-v0.2.2" in path.read_text(encoding="utf-8")
+    assert path.read_text(encoding="utf-8") == '"naip-llm>=0.2.2,<0.3"\n'
     assert rel.main(["bump-pin", "--package", "naip-llm", "--tag", "naip-llm-v0.2.2", "--file", str(path), "--inplace"]) == 0
     assert capsys.readouterr().out.strip() == "changed=false"
 
@@ -638,77 +498,19 @@ def test_extract_changelog_cli_falls_back_for_a_missing_section(capsys: pytest.C
     assert capsys.readouterr().out == "No changelog entry for naip-llm 9.9.9.\n"
 
 
-# ---- pins for naip packages a release newly depends on -------------------------------------------
+def test_propagate_fails_for_a_consumer_still_on_url_pins(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    def fake_clone(cmd: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
+        assert cmd[:2] == ["git", "clone"]
+        dest = Path(cmd[-1])
+        dest.mkdir(parents=True)
+        pin = ARCHIVE.format(tag="naip-obs-v0.6.0", pkg="naip-obs")
+        (dest / "pyproject.toml").write_text(f'[project]\ndependencies = [\n    "naip-obs @ {pin}",\n]\n')
+        return subprocess.CompletedProcess(cmd, 0, "", "")
 
-META = {
-    "naip-config": ("0.1.0", []),
-    "naip-obs": ("0.6.0", ["naip-config"]),
-    "naip-cost": ("0.2.0", []),
-    "naip-llm": ("0.3.0", ["naip-obs", "naip-cost"]),
-}
-TAGS = {"naip-config-v0.1.0", "naip-obs-v0.6.0", "naip-cost-v0.2.0", "naip-llm-v0.3.0"}
-
-
-def consumer_pyproject(*pins: tuple[str, str], fmt: str = ARCHIVE) -> str:
-    lines = "".join(f'    "{pkg} @ {fmt.format(tag=tag, pkg=pkg)}",\n' for pkg, tag in pins)
-    return f'[project]\nname = "app"\nversion = "1.0.0"\ndependencies = [\n    "httpx>=0.27",\n{lines}]\n'
-
-
-def test_workspace_dependencies_are_read_from_pyproject() -> None:
-    meta = rel.naip_dependencies(ROOT)
-    assert set(meta["naip-llm"][1]) >= {"naip-obs", "naip-cost"}
-    assert meta["naip-cost"][1] == []
-
-
-def test_required_naip_is_transitive() -> None:
-    assert rel.required_naip(["naip-llm"], META) == ["naip-config", "naip-cost", "naip-obs"]
-    assert rel.required_naip(["naip-cost"], META) == []
-
-
-def test_a_new_dependency_gets_a_pin_in_the_same_format() -> None:
-    content = consumer_pyproject(("naip-obs", "naip-obs-v0.6.0"))
-    release = rel.release_for("naip-obs", "0.6.0", "packages/naip-obs")
-    updated, added = rel.add_missing_pins(content, [release], META, TAGS)
-    assert [r.tag for r in added] == ["naip-config-v0.1.0"]
-    expected = '    "naip-config @ ' + ARCHIVE.format(tag="naip-config-v0.1.0", pkg="naip-config") + '",\n'
-    assert expected in updated
-    deps = rel.tomllib_loads(updated)["project"]["dependencies"]
-    assert any(d.startswith("naip-config @ ") for d in deps) and len(deps) == 3
-
-
-def test_git_pins_are_copied_as_git_pins() -> None:
-    content = consumer_pyproject(("naip-obs", "naip-obs-v0.6.0"), fmt=GIT_PIN)
-    release = rel.release_for("naip-obs", "0.6.0", "packages/naip-obs")
-    updated, _ = rel.add_missing_pins(content, [release], META, TAGS)
-    assert GIT_PIN.format(tag="naip-config-v0.1.0", pkg="naip-config") in updated
-
-
-def test_existing_pins_are_left_alone() -> None:
-    content = consumer_pyproject(("naip-config", "naip-config-v0.1.0"), ("naip-obs", "naip-obs-v0.6.0"))
-    release = rel.release_for("naip-obs", "0.6.0", "packages/naip-obs")
-    assert rel.add_missing_pins(content, [release], META, TAGS) == (content, [])
-
-
-def test_the_last_item_without_a_trailing_comma_still_parses() -> None:
-    content = consumer_pyproject(("naip-obs", "naip-obs-v0.6.0")).replace('",\n]', '"\n]')
-    release = rel.release_for("naip-obs", "0.6.0", "packages/naip-obs")
-    updated, added = rel.add_missing_pins(content, [release], META, TAGS)
-    assert added and len(rel.tomllib_loads(updated)["project"]["dependencies"]) == 3
-
-
-def test_an_untagged_dependency_fails_instead_of_pinning_a_missing_tag() -> None:
-    content = consumer_pyproject(("naip-obs", "naip-obs-v0.6.0"))
-    release = rel.release_for("naip-obs", "0.6.0", "packages/naip-obs")
-    with pytest.raises(RuntimeError, match="no tag naip-config-v0.1.0"):
-        rel.add_missing_pins(content, [release], META, TAGS - {"naip-config-v0.1.0"})
-
-
-def test_a_single_line_array_is_left_for_a_human() -> None:
-    url = ARCHIVE.format(tag="naip-obs-v0.6.0", pkg="naip-obs")
-    content = f'[project]\nname = "app"\nversion = "1"\ndependencies = ["httpx", "naip-obs @ {url}"]\n'
-    release = rel.release_for("naip-obs", "0.6.0", "packages/naip-obs")
-    with pytest.raises(RuntimeError, match="by hand"):
-        rel.add_missing_pins(content, [release], META, TAGS)
+    monkeypatch.setattr(rel, "run", fake_clone)
+    consumer = rel.Consumer(repo="o/app", pyproject="pyproject.toml")
+    with pytest.raises(RuntimeError, match="installs naip-obs from a GitHub URL"):
+        rel.propagate_consumer(consumer, [rel.release_for("naip-obs", "0.7.0")], {}, dry_run=True, env={}, work=tmp_path)
 
 
 def test_upsert_pr_names_the_branch_explicitly(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -787,18 +589,3 @@ def test_applicable_releases_reads_pypi_ranges() -> None:
     assert skipped == ["naip-llm already at naip-llm-v0.3.0", "does not pin naip-cost"]
     updated, changed = rel.bump_releases(content, selected)
     assert changed and '"naip-obs>=0.6.1,<0.7"' in updated and '"naip-llm>=0.3.0,<0.4"' in updated
-
-
-def test_pypi_consumers_get_no_extra_pins() -> None:
-    # PyPI resolves naip-obs's dependency on naip-config; the app doesn't list it.
-    content = pypi_pyproject("naip-obs>=0.6.0,<0.7")
-    release = rel.release_for("naip-obs", "0.6.0", "packages/naip-obs")
-    assert rel.add_missing_pins(content, [release], META, TAGS) == (content, [])
-
-
-def test_a_url_consumer_with_a_range_pinned_dependency_needs_no_new_pin() -> None:
-    content = consumer_pyproject(("naip-obs", "naip-obs-v0.6.0")).replace(
-        '    "httpx>=0.27",\n', '    "httpx>=0.27",\n    "naip-config>=0.1.0,<0.2",\n'
-    )
-    release = rel.release_for("naip-obs", "0.6.0", "packages/naip-obs")
-    assert rel.add_missing_pins(content, [release], META, TAGS) == (content, [])

@@ -11,7 +11,7 @@ Prints one line per problem and exits 1 if there are any:
   is gone from packages/;
 - releases/consumers.json loads the way propagate-pins.yml loads it, with no repo listed twice;
 - every naip-* requirement of a package names a package in this workspace. The apps install naip packages
-  from tag archives, so a naip-* name that isn't one of them would be looked up on PyPI instead.
+  from PyPI, so a misspelt naip-* name would resolve to whatever (if anything) PyPI has under that name.
 
 Standard library only: release.yml runs the scripts with the runner's python3.
 """
@@ -20,16 +20,28 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 import tomllib
 from pathlib import Path
 
 try:
-    from scripts.release import _HEADING_RE, discover_packages, load_consumers, naip_dependencies
+    from scripts.release import _HEADING_RE, discover_packages, load_consumers, tomllib_loads
 except ImportError:  # run as `python3 scripts/verify.py`: scripts/ is on sys.path, the repo root is not
-    from release import _HEADING_RE, discover_packages, load_consumers, naip_dependencies
+    from release import _HEADING_RE, discover_packages, load_consumers, tomllib_loads
 
 ROOT = Path(__file__).resolve().parents[1]
+_NAIP_REQ_RE = re.compile(r"^\s*(naip-[a-z0-9][a-z0-9-]*)", re.IGNORECASE)
+
+
+def naip_dependencies(root: Path) -> dict[str, tuple[str, list[str]]]:
+    """Each workspace package's version and the naip-* packages it requires at runtime."""
+    found: dict[str, tuple[str, list[str]]] = {}
+    for package in discover_packages(root):
+        project = tomllib_loads((root / package.path / "pyproject.toml").read_text(encoding="utf-8")).get("project") or {}
+        deps = [m.group(1).lower() for d in project.get("dependencies") or [] if (m := _NAIP_REQ_RE.match(d))]
+        found[package.name] = (package.version, deps)
+    return found
 
 
 def changelog_problems(root: Path) -> list[str]:

@@ -1,7 +1,7 @@
 # naip-platform: notes for Claude
 
 Shared libraries for Bryan's apps (one `uv` workspace, each package versioned on its own), the copier
-template for new apps, and the Grafana dashboards. Apps install the packages from tagged GitHub archives,
+template for new apps, and the Grafana dashboards. Apps install the packages from PyPI (NP-0019),
 so what lands on `main` here reaches companion, workgraph, chief-of-staff, n886b-digital-twin and swon.
 
 ## Commands

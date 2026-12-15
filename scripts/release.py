@@ -8,10 +8,11 @@
 detect-releases prints a JSON list of packages whose <name>-v<version> tag does not
 exist yet, and writes GitHub Actions outputs when GITHUB_OUTPUT is set.
 extract-changelog prints the matching changelog section (or a one-line fallback).
-bump-pin rewrites a consumer pyproject.toml pin to a new tag, keeping the
-subdirectory fragment and the surrounding formatting. A PyPI requirement
-("naip-obs>=0.6.0,<0.7") becomes the range from the tag's version to the next
-breaking one, so apps can move off URL pins one at a time (naip-platform#50).
+bump-pin rewrites a consumer's PyPI requirement for the tag's package
+("naip-obs>=0.6.0,<0.7") to the range from the tag's version to the next breaking
+one, keeping extras, markers and the surrounding formatting. The apps install the
+naip packages from PyPI (NP-0017); a consumer that still pins a naip-platform
+GitHub URL makes propagate fail for that app instead of being skipped (#50).
 
 cut-releases and propagate are the workflow entry points. They shell out to git,
 gh, and uv; the pure helpers above are what the tests cover. propagate reads
@@ -40,14 +41,13 @@ _VERSION_RE = re.compile(r"^[0-9]+\.[0-9]+\.[0-9]+(?:[.-][0-9A-Za-z]+)*$")
 _REPO_RE = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
 _BRANCH_RE = re.compile(r"^[A-Za-z0-9._/-]+$")
 _HEADING_RE = re.compile(r"^##\s+\[?(?P<version>[^\s\]]+)\]?(?:\s.*)?$")
-_GIT_TAG_RE = re.compile(
-    rf"{re.escape(PLATFORM_MARK)}(?:\.git)?@(?P<tag>[^#?\s'\"]+)"
+# A naip package installed from this repo's URL: "naip-obs @ https://github.com/bnairn/naip-platform/...",
+# git+https, or a { git = ... } table. Not in a comment.
+_URL_PIN_RE = re.compile(
+    r"^[^#\n]*?(?<![A-Za-z0-9._/-])(?P<package>naip-[A-Za-z0-9._-]+)(?:\[[^\]\n]*\])?\s*(?:@|=\s*\{)"
+    rf"[^\n]*{re.escape(PLATFORM_MARK)}",
+    re.MULTILINE,
 )
-_ARCHIVE_TAG_RE = re.compile(
-    rf"{re.escape(PLATFORM_MARK)}/archive/(?:refs/tags/)?(?P<tag>[^/\s'\"?#]+)\.(?:tar\.gz|zip)"
-)
-_TAG_KEY_RE = re.compile(r"""(?P<k>\btag\s*=\s*)(?P<q>['"])(?P<v>[^'"]+)(?P=q)""")
-_REV_KEY_RE = re.compile(r"""(?P<k>\brev\s*=\s*)(?P<q>['"])(?P<v>[^'"]+)(?P=q)""")
 _OUTPUT_DELIM = "NAIP_RELEASE_JSON"
 _BOT_NAME = "github-actions[bot]"
 _BOT_EMAIL = "41898282+github-actions[bot]@users.noreply.github.com"
@@ -229,22 +229,6 @@ def changelog_notes(root: Path, release: Release) -> str:
 
 
 @functools.lru_cache(maxsize=32)
-def _requirement_re(package: str) -> re.Pattern[str]:
-    return re.compile(
-        rf"(?P<prefix>.*?(?<![A-Za-z0-9._-])){re.escape(package)}(?![A-Za-z0-9._-])"
-        r"""(?P<extras>\[[^\]\n]*\])?(?P<gap>\s*@\s*)(?P<quote>['"]?)(?P<url>[^'"\s]+)"""
-    )
-
-
-@functools.lru_cache(maxsize=32)
-def _table_re(package: str) -> re.Pattern[str]:
-    return re.compile(
-        rf"(?P<prefix>.*?(?<![A-Za-z0-9._-])){re.escape(package)}(?![A-Za-z0-9._-])"
-        rf"(?P<body>\s*=\s*\{{[^\n]*{re.escape(PLATFORM_MARK)}[^\n]*\}})"
-    )
-
-
-@functools.lru_cache(maxsize=32)
 def _range_re(package: str) -> re.Pattern[str]:
     """A quoted PyPI requirement with a version specifier: "naip-obs>=0.6.0,<0.7" (NP-0017).
 
@@ -281,65 +265,12 @@ def current_range_specs(content: str, package: str) -> list[str]:
     return [m.group("spec").strip() for line in content.splitlines() for m in _range_re(package).finditer(line)]
 
 
-def tag_in_url(url: str) -> str | None:
-    if PLATFORM_MARK not in url:
-        return None
-    match = _GIT_TAG_RE.search(url) or _ARCHIVE_TAG_RE.search(url)
-    if match is None:
-        return None
-    return match.group("tag")
-
-
-def replace_platform_tag(url: str, new_tag: str) -> str:
-    """Replace the tag in a naip-platform git or archive URL. Other URLs pass through."""
-    if PLATFORM_MARK not in url:
-        return url
-    match = _GIT_TAG_RE.search(url) or _ARCHIVE_TAG_RE.search(url)
-    if match is None or match.group("tag") == new_tag:
-        return url
-    start, end = match.span("tag")
-    return url[:start] + new_tag + url[end:]
-
-
-def _replace_table_key(body: str, pattern: re.Pattern[str], new_tag: str) -> str:
-    def repl(match: re.Match[str]) -> str:
-        if match.group("v") == new_tag:
-            return match.group(0)
-        return f"{match.group('k')}{match.group('q')}{new_tag}{match.group('q')}"
-
-    return pattern.sub(repl, body, count=1)
-
-
-def replace_table_body(body: str, new_tag: str) -> str:
-    if _TAG_KEY_RE.search(body):
-        return _replace_table_key(body, _TAG_KEY_RE, new_tag)
-    if _REV_KEY_RE.search(body):
-        return _replace_table_key(body, _REV_KEY_RE, new_tag)
-    return body
-
-
-def tag_in_table(body: str) -> str | None:
-    match = _TAG_KEY_RE.search(body) or _REV_KEY_RE.search(body)
-    if match is None:
-        return None
-    return match.group("v")
+def url_pins(content: str) -> list[str]:
+    """naip packages this pyproject still installs from a naip-platform GitHub URL (git, archive or table)."""
+    return [match.group("package") for match in _URL_PIN_RE.finditer(content)]
 
 
 def _rewrite_line(line: str, package: str, new_tag: str) -> str:
-    def repl_url(match: re.Match[str]) -> str:
-        url = replace_platform_tag(match.group("url"), new_tag)
-        if url == match.group("url"):
-            return match.group(0)
-        extras = match.group("extras") or ""
-        quote = match.group("quote") or ""
-        return f"{match.group('prefix')}{package}{extras}{match.group('gap')}{quote}{url}"
-
-    def repl_table(match: re.Match[str]) -> str:
-        body = replace_table_body(match.group("body"), new_tag)
-        if body == match.group("body"):
-            return match.group(0)
-        return f"{match.group('prefix')}{package}{body}"
-
     version = _version_from_tag(package, new_tag)
 
     def repl_range(match: re.Match[str]) -> str:
@@ -351,19 +282,15 @@ def _rewrite_line(line: str, package: str, new_tag: str) -> str:
         extras = match.group("extras") or ""
         return f"{match.group('prefix')}{package}{extras}{lead}{version_range(version)}{trail}"
 
-    line = _requirement_re(package).sub(repl_url, line)
-    line = _range_re(package).sub(repl_range, line)
-    return _table_re(package).sub(repl_table, line)
+    return _range_re(package).sub(repl_range, line)
 
 
 def bump_pin(content: str, package: str, tag: str) -> tuple[str, bool]:
-    """Point package's naip-platform pin at tag. Return (content, changed).
+    """Move package's PyPI requirement to tag's version. Return (content, changed).
 
-    Archive URLs and git+https pins are updated in place. The subdirectory
-    fragment, extras, quotes, and spacing stay as they were. A PyPI requirement
-    with a version specifier ("naip-obs>=0.6.0,<0.7") becomes version_range() of
-    the tag's version; extras and environment markers stay. A pin that already
-    uses tag is left byte-for-byte unchanged.
+    A requirement with a version specifier ("naip-obs>=0.6.0,<0.7") becomes
+    version_range() of the tag's version; extras, environment markers, quotes and
+    spacing stay. A requirement already at that range is left byte-for-byte unchanged.
     """
     validate_package(package)
     validate_tag(tag)
@@ -388,122 +315,19 @@ def bump_releases(content: str, releases: list[Release]) -> tuple[str, bool]:
     return content, changed
 
 
-def current_pin_tags(content: str, package: str) -> list[str]:
-    validate_package(package)
-    found: list[str] = []
-    for line in content.splitlines():
-        for match in _requirement_re(package).finditer(line):
-            tag = tag_in_url(match.group("url"))
-            if tag:
-                found.append(tag)
-        for match in _table_re(package).finditer(line):
-            tag = tag_in_table(match.group("body"))
-            if tag:
-                found.append(tag)
-    return found
-
-
 def applicable_releases(content: str, releases: list[Release]) -> tuple[list[Release], list[str]]:
     """Split releases into those this pyproject should bump, and skip reasons."""
     selected: list[Release] = []
     skipped: list[str] = []
     for release in releases:
-        tags = current_pin_tags(content, release.package)
         specs = current_range_specs(content, release.package)
-        if not tags and not specs:
+        if not specs:
             skipped.append(f"does not pin {release.package}")
-        elif all(tag == release.tag for tag in tags) and all(s == version_range(release.version) for s in specs):
+        elif all(s == version_range(release.version) for s in specs):
             skipped.append(f"{release.package} already at {release.tag}")
         else:
             selected.append(release)
     return selected, skipped
-
-
-_NAIP_REQ_RE = re.compile(r"^\s*(naip-[a-z0-9][a-z0-9-]*)", re.IGNORECASE)
-
-
-def naip_dependencies(root: Path) -> dict[str, tuple[str, list[str]]]:
-    """Each workspace package's version and the naip-* packages it requires at runtime."""
-    found: dict[str, tuple[str, list[str]]] = {}
-    for package in discover_packages(root):
-        project = tomllib_loads((root / package.path / "pyproject.toml").read_text(encoding="utf-8")).get("project") or {}
-        deps = [m.group(1).lower() for d in project.get("dependencies") or [] if (m := _NAIP_REQ_RE.match(d))]
-        found[package.name] = (package.version, deps)
-    return found
-
-
-def required_naip(packages: list[str], meta: dict[str, tuple[str, list[str]]]) -> list[str]:
-    """Every naip-* package the given packages need, directly or through each other."""
-    seen: set[str] = set()
-    todo = [dep for p in packages for dep in meta.get(p, ("", []))[1]]
-    while todo:
-        dep = todo.pop()
-        if dep not in seen:
-            seen.add(dep)
-            todo.extend(meta.get(dep, ("", []))[1])
-    return sorted(seen)
-
-
-def add_missing_pins(
-    content: str, releases: list[Release], meta: dict[str, tuple[str, list[str]]], tags: set[str]
-) -> tuple[str, list[Release]]:
-    """Pin every naip-* package the released packages need that this pyproject doesn't pin yet.
-
-    The apps install naip packages from tag archives, never from PyPI, so each one must be listed
-    directly: a dependency only a naip package declares would otherwise be looked up on PyPI. The new
-    line copies the format of a released package's pin (quotes, indentation, archive or git URL) and
-    goes just before it. Anything this can't do safely raises, so the consumer fails loudly instead of
-    getting a PR that can't lock.
-
-    A consumer that requires the released packages from PyPI ("naip-obs>=0.6.0,<0.7", NP-0017) needs
-    nothing added: PyPI resolves their naip dependencies like any other.
-    """
-    added: list[Release] = []
-    missing = [
-        d
-        for d in required_naip([r.package for r in releases], meta)
-        if not current_pin_tags(content, d) and not current_range_specs(content, d)
-    ]
-    if not missing:
-        return content, added
-    if not any(current_pin_tags(content, r.package) for r in releases) and any(
-        current_range_specs(content, r.package) for r in releases
-    ):
-        return content, added
-    lines = content.splitlines(keepends=True)
-    anchor_index, anchor_match, anchor_pkg = None, None, ""
-    for release in releases:
-        for i, line in enumerate(lines):
-            match = _requirement_re(release.package).search(line)
-            if match and tag_in_url(match.group("url")):
-                anchor_index, anchor_match, anchor_pkg = i, match, release.package
-                break
-        if anchor_match:
-            break
-    if anchor_match is None or anchor_index is None:
-        raise RuntimeError(f"can't find a URL pin to copy; add {', '.join(missing)} by hand")
-    line = lines[anchor_index]
-    indent = line[: len(line) - len(line.lstrip())]
-    quote = anchor_match.group("prefix")[-1:] if anchor_match.group("prefix")[-1:] in ("'", '"') else ""
-    if not quote or line.strip()[1:].split("@")[0].strip().split("[")[0] != anchor_pkg:
-        raise RuntimeError(f"{anchor_pkg}'s pin isn't one quoted item per line; add {', '.join(missing)} by hand")
-    url = anchor_match.group("url")
-    if f"subdirectory=packages/{anchor_pkg}" not in url:
-        raise RuntimeError(f"{anchor_pkg}'s pin has no subdirectory fragment; add {', '.join(missing)} by hand")
-    ending = "\r\n" if line.endswith("\r\n") else "\n"
-    new_lines = []
-    for dep in missing:
-        if dep not in meta:
-            raise RuntimeError(f"{dep} is not a package in this workspace")
-        release = release_for(dep, meta[dep][0], f"packages/{dep}")
-        if release.tag not in tags:
-            raise RuntimeError(f"{dep} {release.version} has no tag {release.tag}; release it before its dependents")
-        dep_url = replace_platform_tag(url, release.tag).replace(f"packages/{anchor_pkg}", f"packages/{dep}")
-        new_lines.append(f"{indent}{quote}{dep} @ {dep_url}{quote},{ending}")
-        added.append(release)
-    updated = "".join(lines[:anchor_index] + new_lines + lines[anchor_index:])
-    tomllib_loads(updated)  # raises ValueError if the insert broke the file
-    return updated, added
 
 
 def branch_name(releases: list[Release]) -> str:
@@ -802,8 +626,6 @@ def propagate_consumer(
     dry_run: bool,
     env: dict[str, str],
     work: Path,
-    meta: dict[str, tuple[str, list[str]]] | None = None,
-    tags: set[str] | None = None,
 ) -> None:
     dest = work / consumer.repo.replace("/", "__")
     print(f"clone {consumer.repo} ({consumer.base})")
@@ -824,6 +646,11 @@ def propagate_consumer(
     if not pyproject.is_file():
         raise RuntimeError(f"missing {consumer.pyproject}")
     content = pyproject.read_text(encoding="utf-8")
+    if leftover := url_pins(content):
+        raise RuntimeError(
+            f"{consumer.pyproject} installs {', '.join(leftover)} from a GitHub URL; "
+            "move it to a PyPI range (naip-platform#50)"
+        )
     selected, skipped = applicable_releases(content, releases)
     for reason in skipped:
         print(f"{consumer.repo}: {reason}")
@@ -834,11 +661,6 @@ def propagate_consumer(
     if not changed:
         print(f"{consumer.repo}: pins already current")
         return
-    if meta is not None:
-        updated, added = add_missing_pins(updated, selected, meta, tags or set())
-        for release in added:
-            print(f"{consumer.repo}: adds {release.tag}, which a bumped package now needs")
-        selected = selected + added
     branch = branch_name(selected)
     run(["git", "checkout", "-B", branch], cwd=dest, env=env)
     pyproject.write_text(updated, encoding="utf-8")
@@ -889,20 +711,14 @@ def propagate(
     if not releases:
         print("no releases to propagate")
         return 0
-    meta = naip_dependencies(root)
-    tags = git_tags(root)
     notes = {release.package: changelog_notes(root, release) for release in releases}
-    notes.update({
-        name: changelog_notes(root, release_for(name, version, f"packages/{name}"))
-        for name, (version, _deps) in meta.items() if name not in notes
-    })
     failures: list[str] = []
     with tempfile.TemporaryDirectory(prefix="naip-propagate-") as tmp:
         work = Path(tmp)
         env = propagate_env(token, write_askpass(work))
         for consumer in consumers:
             try:
-                propagate_consumer(consumer, releases, notes, dry_run=dry_run, env=env, work=work, meta=meta, tags=tags)
+                propagate_consumer(consumer, releases, notes, dry_run=dry_run, env=env, work=work)
             except (OSError, RuntimeError, ValueError) as exc:
                 print(f"error: {consumer.repo}: {exc}", file=sys.stderr)
                 failures.append(consumer.repo)
@@ -1021,7 +837,7 @@ def build_parser() -> argparse.ArgumentParser:
     extract.add_argument("--root", help="repository root (default: .)")
     extract.set_defaults(func=cmd_extract)
 
-    bump = sub.add_parser("bump-pin", help="rewrite a naip-platform pin in a pyproject.toml")
+    bump = sub.add_parser("bump-pin", help="move a naip PyPI requirement in a pyproject.toml to a tag's version")
     bump.add_argument("--package", required=True)
     bump.add_argument("--tag", required=True)
     bump.add_argument("--file", help="pyproject.toml to read (default: stdin)")

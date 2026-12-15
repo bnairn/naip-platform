@@ -1,5 +1,5 @@
 {
-  "note": "Downstream apps that pin naip-* from GitHub tags. Add a row when an app onboards: repo is owner/name, pyproject is the file to edit, base is the pull request base branch.",
+  "note": "Downstream apps that require naip-* from PyPI as version ranges (NP-0019). Add a row when an app onboards: repo is owner/name, pyproject is the file to edit, base is the pull request base branch.",
   "consumers": [
     {
       "repo": "bnairn/companion",

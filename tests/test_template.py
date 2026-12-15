@@ -1,8 +1,8 @@
 """Render the template's Python files and build the generated app's settings with no .env file.
 
-A full `copier copy` needs the network (the naip pins are GitHub archives, and copier runs `uv lock`), so this
-renders the Jinja itself with the answers copier would use. The generated app's tests/test_app.py covers the
-app end to end in its own CI.
+A full `copier copy` needs the network (copier runs `uv lock`, which fetches the naip packages from PyPI), so
+this renders the Jinja itself with the answers copier would use. The generated app's tests/test_app.py covers
+the app end to end in its own CI.
 """
 
 from __future__ import annotations
@@ -15,6 +15,8 @@ from pathlib import Path
 
 import jinja2
 import pytest
+
+import scripts.release as rel
 
 ROOT = Path(__file__).resolve().parents[1]
 TEMPLATE = ROOT / "template"
@@ -31,13 +33,44 @@ def _render(path: Path, answers: dict) -> str:
     return jinja2.Template(path.read_text(encoding="utf-8"), keep_trailing_newline=True).render(**answers)
 
 
-def test_copier_pins_naip_config():
-    assert PINS["naip_config"] == "0.1.0"
-    rendered = tomllib.loads(_render(TEMPLATE / "pyproject.toml.jinja", _answers("work", "test_app")))
-    deps = rendered["project"]["dependencies"]
-    url = ("naip-config[settings] @ https://github.com/bnairn/naip-platform/archive/refs/tags/"
-           "naip-config-v0.1.0.tar.gz#subdirectory=packages/naip-config")
-    assert url in deps
+def _naip_requirements(rendered: dict) -> dict[str, str]:
+    reqs = rendered["project"]["dependencies"] + rendered["dependency-groups"]["dev"]
+    found = {}
+    for req in reqs:
+        if match := re.fullmatch(r"(naip-[a-z0-9]+)(\[[a-z]+\])?(.*)", req):
+            found[match.group(1)] = match.group(3)
+    return found
+
+
+@pytest.mark.parametrize("kind", ["work", "personal"])
+def test_template_requires_the_naip_packages_from_pypi(kind):
+    """Each naip package is a PyPI range, the one scripts/release.py moves on release (naip-platform#50)."""
+    text = _render(TEMPLATE / "pyproject.toml.jinja", _answers(kind, "test_app"))
+    assert "github.com" not in text and "allow-direct-references" not in text
+    rendered = tomllib.loads(text)
+    found = _naip_requirements(rendered)
+    assert sorted(found) == ["naip-alerts", "naip-config", "naip-cost", "naip-evals", "naip-llm", "naip-obs"]
+    for package, spec in found.items():
+        assert spec == rel.version_range(PINS[package.replace("-", "_")]), package
+    assert found["naip-obs"] == f">={PINS['naip_obs']},<0.{int(PINS['naip_obs'].split('.')[1]) + 1}"
+    assert ("naip-config[settings]" + found["naip-config"]) in rendered["project"]["dependencies"]
+    # NP-0004's cooldown would hide a naip release for a week; every naip package is exempt.
+    uv = rendered["tool"]["uv"]
+    assert uv["exclude-newer"] == "7 days"
+    assert uv["exclude-newer-package"] == dict.fromkeys(found, False)
+
+
+def test_copier_pins_are_released_versions():
+    """The template's defaults are the workspace's current versions, so a new app starts on the latest release."""
+    versions = {p.name: p.version for p in rel.discover_packages(ROOT)}
+    assert {k.replace("_", "-"): v for k, v in PINS.items()} == {
+        name: versions[name] for name in ("naip-obs", "naip-cost", "naip-llm", "naip-evals", "naip-alerts", "naip-config")
+    }
+
+
+def test_version_range_macro_handles_1x():
+    text = _render(TEMPLATE / "pyproject.toml.jinja", {**_answers("work", "test_app"), "naip_obs": "1.2.0"})
+    assert _naip_requirements(tomllib.loads(text))["naip-obs"] == rel.version_range("1.2.0") == ">=1.2.0,<2"
 
 
 @pytest.mark.parametrize("kind", ["work", "personal"])

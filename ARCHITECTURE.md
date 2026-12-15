@@ -6,7 +6,7 @@ What is built on `main` as of 2026-12-15. For usage see the [README](README.md);
 naip-platform is not a service. Nothing here runs on its own except five GitHub Actions workflows and, once
 installed on the naip-agents VM, the uptime timer in `deploy/vm/`. It holds:
 
-1. Seven Python libraries (`packages/naip-*`) that the apps install from tagged GitHub archives.
+1. Seven Python libraries (`packages/naip-*`) that the apps install from PyPI (NP-0017).
 2. A copier template (`template/`, `copier.yml`) for new apps.
 3. Release tooling (`scripts/release.py`, `releases/consumers.json`, `release.yml`, `propagate-pins.yml`).
 4. Grafana dashboards as code (`dashboards/build.py`) and an uptime check (`scripts/uptime.py` on the
@@ -14,7 +14,7 @@ installed on the naip-agents VM, the uptime timer in `deploy/vm/`. It holds:
 
 ```
                  app (companion/Ari, chief-of-staff, workgraph, n886b-digital-twin, swon, template apps)
-                   │ installs naip-* from https://github.com/bnairn/naip-platform/archive/refs/tags/<pkg>-v<ver>.tar.gz
+                   │ installs naip-* from PyPI as ranges: "naip-obs>=0.6.0,<0.7"
                    ▼
    naip-llm ──► naip-obs ──(optional)──► naip-cost          naip-alerts (no naip deps)
       │            │  spans ─────────────► Langfuse (OTLP traces)
@@ -199,8 +199,8 @@ naip-obs, naip-llm and naip-alerts read every environment variable through the c
 constants (#36), and depend on `naip-config>=0.1.0`; naip-cost reads none. Each of the four has a test
 listing the variables it reads. Where a package parsed more leniently than the core, it keeps its parsing:
 naip-obs's booleans treat an unrecognised value as false instead of raising `ConfigError`. Blank and
-whitespace-only values now count as unset everywhere. When those packages are released, propagation adds the
-`naip-config` pin to each app that lacks it (NP-0014), since the apps install naip packages from tag archives.
+whitespace-only values now count as unset everywhere. Apps get naip-config from PyPI through those packages'
+dependencies; they list it themselves only to use it directly (the `settings` extra, for example).
 
 ### naip-neo4j (`packages/naip-neo4j`)
 
@@ -236,22 +236,24 @@ runs only when `NEO4J_URI` is set, and CI doesn't set it.
 | naip-config | nothing (`settings` extra: `pydantic-settings`) |
 | naip-neo4j | naip-config (declared); naip-obs, optional (`try: import`) |
 
-naip-llm, naip-obs, naip-alerts and naip-neo4j declare naip dependencies, with `>=` lower bounds; the apps pin exact tags.
-The `cost` extra on naip-obs and the `llm` extra on naip-evals are empty markers: the app installs the other
-package itself from its tag.
+naip-llm, naip-obs, naip-alerts and naip-neo4j declare naip dependencies, with `>=` lower bounds; the apps
+require ranges and `uv.lock` pins the exact versions. The `cost` extra on naip-obs and the `llm` extra on
+naip-evals are empty markers: the app requires the other package itself.
 
 ## How apps consume the packages
 
-Apps pin each package to a tag archive:
+Apps require each package they import from PyPI, from a released version up to the next breaking one:
 
 ```
-naip-obs @ https://github.com/bnairn/naip-platform/archive/refs/tags/naip-obs-v0.5.0.tar.gz#subdirectory=packages/naip-obs
+naip-obs>=0.6.0,<0.7
 ```
 
-Since NP-0017, each new release is also published to PyPI by `release.yml` (Trusted Publishing, built from
-the tag); the apps still install from the tag URLs until they migrate (naip-platform#50), one app at a time,
-to ranges such as `naip-obs>=0.6.0,<0.7`. Pin propagation bumps both forms. A tag is the release: an app's lock resolves the archive URL, so changing what an
-app runs means a new tag and a pin bump in that app.
+`release.yml` publishes each new version to PyPI (Trusted Publishing, built from the tag, NP-0017). All five
+apps in `releases/consumers.json` moved from tag-archive URLs to these ranges in naip-platform#50, and the
+template generates them. An app's `uv.lock` pins the exact version, so changing what an app runs means a
+release and the bump PR that moves its range and lock. Propagation refuses a consumer that still has a
+naip-platform URL pin rather than skipping it. NP-0003 (tag archives) and NP-0014 (pin every naip dependency)
+are superseded.
 
 ## Releases
 
@@ -267,9 +269,9 @@ merge to main touching packages/naip-*/pyproject.toml
        propagate (if anything was tagged, after publish, even if an upload failed):
                  propagate-pins.yml mints a GitHub App installation token, then
                  scripts/release.py propagate
-                   for each repo in releases/consumers.json that pins the package:
-                   clone, rewrite the pin (tag URL, or PyPI range ">=<version>,<next breaking>"),
-                   add pins for naip deps it now needs (URL-pinned apps only, NP-0014),
+                   for each repo in releases/consumers.json that requires the package:
+                   clone (fail if it still has a naip-platform URL pin),
+                   rewrite the PyPI range to ">=<version>,<next breaking>",
                    uv lock, push chore/bump-<pkg>-<version>, open/update a PR
 ```
 
@@ -283,8 +285,8 @@ merge to main touching packages/naip-*/pyproject.toml
 - `scripts/verify.py` (`verify() -> list[str]`, exit 1 on any problem) also checks that `uv.lock` lists every
   `packages/naip-*` member at its `pyproject.toml` version and no removed member, and that
   `releases/consumers.json` loads as `propagate` loads it, with no repo listed twice, and that every `naip-*`
-  requirement names a workspace package (NP-0014). It is standard library
-  only and reuses `release.py`'s parsers.
+  requirement of a package names a workspace package (a misspelt one would resolve to whatever PyPI has). It is
+  standard library only and reuses `release.py`'s parsers.
 - `releases/consumers.json` is the allowlist of downstream repos and the `pyproject.toml` to edit in each:
   companion (`api/pyproject.toml`), workgraph, chief-of-staff, n886b-digital-twin, swon. A repo not listed is
   never cloned.
@@ -294,7 +296,7 @@ merge to main touching packages/naip-*/pyproject.toml
   the job ends. Without either secret it logs a notice and succeeds, so tagging still completes.
 - The template's pins in `copier.yml` (`naip_obs`, `naip_cost`, ...) are not touched by either workflow; they are
   bumped by hand with the README tables and `docs/RELEASING.md` (CLAUDE.md lists every place).
-- `tests/test_release.py` covers `scripts/release.py` (pin rewriting, detection, changelog extraction, tagging
+- `tests/test_release.py` covers `scripts/release.py` (range rewriting, refusing URL pins, detection, changelog extraction, tagging
   idempotence, and the installation-token askpass); `tests/test_verify.py` covers each `scripts/verify.py`
   failure and runs it on this checkout; `tests/test_workflows.py` checks that `release.yml` and
   `propagate-pins.yml` pass GitHub's validation rules, that the app token's repository list matches
@@ -306,13 +308,15 @@ merge to main touching packages/naip-*/pyproject.toml
 `copier.yml` (`_subdirectory: template`) asks for the app name/slug/package, `kind` (`work`: Anthropic directly;
 `personal`: OpenRouter, so naip-llm gets the `openai` extra), `llm_model`, `deploy` (`cloudrun` or `none`), GCP
 project and region, `evals` and `alerts`. Hidden answers `naip_obs` ... `naip_alerts` and `naip_config` hold
-the pinned versions.
+the current versions; `pyproject.toml.jinja` turns each into a PyPI range with the same rule as
+`release.py`'s `version_range()`.
 
-A generated app (`requires-python >= 3.13`, its own `exclude-newer = "7 days"`) gets:
+A generated app (`requires-python >= 3.13`, its own `exclude-newer = "7 days"` with every naip package it
+installs exempted through `exclude-newer-package`, so a release locks the same day) gets:
 
 - `src/<package>/settings.py`: `Settings(BaseAppSettings)` from naip-config's `settings` extra
   (`APP_ENV`, `LOG_LEVEL`; the app adds its own fields), `get_settings = settings_for(Settings)`, and
-  `service_name()` (`K_SERVICE`, else the slug). naip-config is pinned next to the other naip packages.
+  `service_name()` (`K_SERVICE`, else the slug). naip-config is required next to the other naip packages.
 - `src/<package>/app.py`: FastAPI with `/ping` and an example `/ask` that calls `LLM.from_env()` inside a
   `RunContext`, wrapped in `RequestEvents`; `get_settings()` and `obs.configure()` in the lifespan.
 - `src/<package>/jobs.py`: `python -m <package>.jobs <name>`; each job runs in a `RunContext` and, with
@@ -327,9 +331,10 @@ A generated app (`requires-python >= 3.13`, its own `exclude-newer = "7 days"`) 
   from it with `--locked`, so a missing or stale lock fails the build (H3, #20).
 
 `tests/test_template.py` renders the Python files of `src/` and `tests/` with Jinja for both `kind`s, checks
-that they compile, and imports the rendered `settings.py` and builds its settings with no `.env` file. Nothing
-in this repo runs a whole `copier copy` (it needs the network for the GitHub pins and `uv lock`); the
-generated app's own `tests/test_app.py` covers the app end to end in its CI.
+that they compile, and imports the rendered `settings.py` and builds its settings with no `.env` file. It also
+renders `pyproject.toml` and checks the naip ranges, the cooldown exemptions, and that `copier.yml`'s versions
+equal the workspace's. Nothing in this repo runs a whole `copier copy` (`uv lock` needs PyPI); the generated
+app's own `tests/test_app.py` covers the app end to end in its CI.
 
 ## Dashboards and uptime
 
@@ -353,7 +358,7 @@ generated app's own `tests/test_app.py` covers the app end to end in its CI.
 | Workflow | Trigger | What |
 |---|---|---|
 | `ci.yml` | push to `main`, pull requests | `uv sync --locked`, `ruff check .`, `pytest -q` under `coverage` (fails below 70% of `packages/` and `scripts/`, tests omitted; modules no test imports count as 0%), `scripts/verify.py` |
-| `release.yml` | push to `main` touching a package `pyproject.toml`; dispatch | tests and verify, tag, GitHub Release, pin propagation |
+| `release.yml` | push to `main` touching a package `pyproject.toml`; dispatch | tests and verify, tag, GitHub Release, PyPI upload, pin propagation |
 | `propagate-pins.yml` | called by `release.yml`; dispatch | downstream pin PRs |
 | `uptime.yml` | every 15 minutes (best-effort: GitHub runs it far less often); dispatch | backstop endpoint checks as `uptime` events |
 | `secrets.yml` | every push and pull request; dispatch | gitleaks over the new commits (a push's commits, or a PR's); a manual run scans the whole history |

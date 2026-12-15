@@ -1,5 +1,9 @@
 # NP-0004: 7-day `exclude-newer` cooldown
 
+> **Amended 2026-12-15 by [NP-0019](NP-0019-apps-require-pypi-ranges.md).** The naip packages now come from
+> PyPI, so the cooldown would apply to them; the template exempts each one with `exclude-newer-package`.
+> The last consequence below described the URL pins.
+
 **Status:** Accepted. **Date:** 2026-12-10 (7443dae, root `pyproject.toml`); the template got the same setting on
 2026-12-11 (b10a768).
 

@@ -5,7 +5,8 @@ merged 2026-12-13 03:46 UTC; fixed by aba0dd1, #5). The agent rule dates from 20
 naip-control decision 0011.
 
 **Context.** The tags that existed before #3 (naip-obs-v0.1.0 to naip-llm-v0.2.2) were not made by a workflow.
-Apps install by tag (NP-0003), so a tag is a release.
+Apps installed by tag then (NP-0003), so a tag was a release. Since NP-0019 they install from PyPI, which
+`release.yml` uploads from the same tag (NP-0017).
 
 **Decision.**
 - The `version` in `packages/<pkg>/pyproject.toml` is the release. `release.yml` runs on every push to `main`

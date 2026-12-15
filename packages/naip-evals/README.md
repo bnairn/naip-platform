@@ -4,7 +4,7 @@ Regression and policy checks for Nairn AI Projects. A case runs a target (or a r
 checks, and returns a report pytest can fail the build with. No network and no API spend unless you pass a judge.
 
 ```bash
-uv add --dev "naip-evals @ https://github.com/bnairn/naip-platform/archive/refs/tags/naip-evals-v0.1.0.tar.gz#subdirectory=packages/naip-evals"
+uv add --dev "naip-evals>=0.1.1,<0.2"
 ```
 
 ## pytest
