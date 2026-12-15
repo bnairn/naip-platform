@@ -54,9 +54,13 @@ def clear_env(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_version() -> None:
+    import tomllib
+    from pathlib import Path
+
     from naip.alerts import __version__
 
-    assert __version__ == "0.1.0"
+    pyproject = tomllib.loads((Path(__file__).parents[1] / "pyproject.toml").read_text())
+    assert __version__ == pyproject["project"]["version"]
 
 
 def test_alert_rejects_blank_key_title_and_a_string_of_tags() -> None:

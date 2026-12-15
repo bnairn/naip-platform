@@ -1,5 +1,8 @@
 # naip-config changelog
 
+## 0.1.1 (2026-12-15)
+- Published to PyPI (NP-0017), with package metadata: README, MIT license, source and changelog links. No code change.
+
 ## 0.1.0 (2026-12-14)
 - New package (#32). The core, `naip.config`, is standard library only: `env_str`, `env_bool`, `env_int`,
   `env_float` and `env_list` (comma-separated). Unset and blank are the same, values are stripped, and a
