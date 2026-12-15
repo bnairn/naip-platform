@@ -336,7 +336,8 @@ generated app's own `tests/test_app.py` covers the app end to end in its CI.
 - `dashboards/build.py` writes `dashboards/naip-overview.json` and `dashboards/naip-workload.json` from LogQL over
   the events above (datasource `grafanacloud-logs`, selector `{service_namespace="naip"}`). The workload list is
   hard-coded: `ari`, `chief-of-staff`, `workgraph`, `n886b-twin`, `swon`. Trace-id columns link to Langfuse. `--apply`
-  uploads them with `GRAFANA_URL` and `GRAFANA_SA_TOKEN`; the JSON files are committed.
+  uploads them with `GRAFANA_URL` and `GRAFANA_SA_TOKEN`, loaded from `.env.op` (1Password references only);
+  the JSON files are committed.
 - Uptime checks three endpoints (Ari's `/health`, the chief-of-staff service's `/ping`, and workgraph-mcp's
   `/mcp`, which should answer 401) and posts one `uptime` event per check to Grafana Cloud's OTLP logs gateway.
   Two copies of the same checks send them (NP-0015):
