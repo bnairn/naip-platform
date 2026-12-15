@@ -83,15 +83,15 @@ jobs:
       NAIP_APP_ID: ${{ secrets.NAIP_APP_ID }}
       NAIP_APP_PRIVATE_KEY: ${{ secrets.NAIP_APP_PRIVATE_KEY }}
 
-  # PyPI Trusted Publishing (NP-0017): PyPI trusts this workflow file in the `pypi` environment, so no
-  # PyPI token is stored anywhere. Each package is built from its own tag, never from main, so the upload
+  # PyPI Trusted Publishing (NP-0017): each PyPI project trusts this workflow file in its own environment,
+  # pypi-<package>, so no PyPI token is stored anywhere and one package's job can't upload another. Each package is built from its own tag, never from main, so the upload
   # matches the GitHub Release exactly. skip-existing makes a re-run safe.
   publish:
     needs: release
     if: needs.release.outputs.has_releases == 'true' && github.event.inputs.dry_run != 'true'
     runs-on: ubuntu-latest
     environment:
-      name: pypi
+      name: pypi-${{ matrix.release.package }}
     permissions:
       contents: read
       id-token: write

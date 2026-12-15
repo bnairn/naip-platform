@@ -21,9 +21,11 @@ Publish every naip package to PyPI from `release.yml`, using PyPI **Trusted Publ
 
 - After `release.yml` tags a version and publishes its GitHub Release, a `publish` job builds that package's
   sdist and wheel from the **tag** (never from `main`) and uploads them with `pypa/gh-action-pypi-publish`.
-- PyPI trusts the workflow `bnairn/naip-platform` / `release.yml` / environment `pypi` through GitHub's OIDC
-  token. No PyPI API token exists anywhere to leak or rotate.
-- The GitHub environment `pypi` only allows deployments from `main`.
+- Each PyPI project trusts the workflow `bnairn/naip-platform` / `release.yml` in its own environment,
+  `pypi-<package>`, through GitHub's OIDC token. No PyPI API token exists anywhere to leak or rotate, and one
+  package's publish job can't upload another package. (PyPI also refuses two pending publishers with identical
+  settings, so a shared environment wouldn't register for more than one new name.)
+- Each `pypi-<package>` environment only allows deployments from `main`.
 - Merging a version bump stays the release (NP-0009); it now also publishes to PyPI. `skip-existing` makes a
   re-run safe.
 - Packages carry `readme`, `license = "MIT"` and source/changelog URLs, so the PyPI pages say what they are.
@@ -35,7 +37,7 @@ Older tags stay on GitHub only.
 
 - The seven names belong to this project on PyPI, which closes the dependency-confusion gap for good.
 - Bryan does a one-time setup: a PyPI account with 2FA, and a pending trusted publisher for each package name.
-  A new package needs one more pending publisher before its first release, or its publish job fails (the tag
+  A new package needs its own pending publisher and `pypi-<package>` environment before its first release, or its publish job fails (the tag
   and GitHub Release still go out; re-run the job after adding the publisher).
 - Apps can move from URL pins to normal version requirements (`naip-obs>=0.6,<0.7`, with `uv.lock` pinning the
   exact version). That migration, and simplifying `propagate-pins.yml` once no app uses URL pins, is a

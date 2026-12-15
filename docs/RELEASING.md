@@ -24,14 +24,17 @@ Each package under `packages/naip-*` is versioned on its own. The version in
    verify step, still publishes a one-line note when the section is missing.)
 4. When one or more tags were cut, it calls `.github/workflows/propagate-pins.yml`.
 5. In parallel, the `publish` job builds each new version from its tag and uploads it to PyPI (NP-0017). It
-   uses Trusted Publishing: PyPI trusts `release.yml` in the `pypi` environment, so there is no token. If an
+   uses Trusted Publishing: each PyPI project trusts `release.yml` in its own environment, `pypi-<pkg>`, so there
+   is no token. If an
    upload fails, the tag and GitHub Release are already out; fix the cause and re-run the failed job
    (`skip-existing` makes that safe).
 
 **A new package needs a PyPI pending publisher before its first release** (Bryan, once per name): on
 pypi.org, **Your account → Publishing → Add a new pending publisher → GitHub**, with the package name, owner
-`bnairn`, repository `naip-platform`, workflow `release.yml` and environment `pypi`. Without it the
-package's publish job fails with an OIDC "no matching publisher" error.
+`bnairn`, repository `naip-platform`, workflow `release.yml` and environment `pypi-<pkg>` (for example
+`pypi-naip-cost`). Also create that GitHub environment, limited to `main`. PyPI won't register two pending
+publishers with identical settings, which is one reason each package has its own environment. Without the
+publisher, the package's publish job fails with an OIDC "no matching publisher" error.
 
 Running the workflow again on a commit whose versions are already tagged does nothing: no new tag, no
 second GitHub Release.
