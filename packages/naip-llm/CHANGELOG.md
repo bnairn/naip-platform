@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+- `LLM.from_env()` and the OpenRouter backend read every variable through naip-config (`env_str`, `env_int`,
+  `env_float`, `env_list` and the `names` constants). New dependency: `naip-config>=0.1.0`. Same variable
+  names and defaults.
+- A non-numeric `NAIP_LLM_TIMEOUT` or `NAIP_LLM_MAX_RETRIES` still raises `ValueError`; it is now naip-config's
+  `ConfigError` (a `ValueError`), whose message names the variable.
+- Values are stripped, and a blank or whitespace-only value counts as unset (e.g. `NAIP_LLM_BACKEND=" "` is
+  the anthropic default, and a blank `OPENROUTER_BASE_URL` falls back to OpenRouter's URL rather than `""`).
+
 ## 0.2.3 (2026-12-13)
 - `Result.cost_usd` is now always filled for models in naip-cost's price table: the provider's charge
   when it reports one (OpenRouter), else priced from the token counts. Anthropic reports no charge, so it

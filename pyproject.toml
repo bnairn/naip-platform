@@ -21,7 +21,7 @@ members = ["packages/*"]
 exclude-newer = "7 days"
 
 [dependency-groups]
-dev = ["pytest>=8", "ruff>=0.8", "coverage>=7"]
+dev = ["pytest>=8", "ruff>=0.8", "coverage>=7", "jinja2>=3.1"]   # jinja2: tests/test_template.py
 
 [tool.ruff]
 line-length = 120

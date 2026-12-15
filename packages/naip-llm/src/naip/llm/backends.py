@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
-import os
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 from typing import Any
 
 from pydantic import BaseModel
 
+from naip.config import env_str, names
 from naip.cost import compute_cost, pricing
 
 STOP_OK, STOP_TRUNCATED, STOP_REFUSED = "ok", "truncated", "refused"
@@ -123,8 +123,8 @@ class OpenAIBackend:
         if client is None:
             import openai
             if name == "openrouter":
-                base_url = base_url or os.environ.get("OPENROUTER_BASE_URL", "https://openrouter.ai/api/v1")
-                api_key = api_key or os.environ.get("OPENROUTER_API_KEY")
+                base_url = base_url or env_str(names.OPENROUTER_BASE_URL, "https://openrouter.ai/api/v1")
+                api_key = api_key or env_str(names.OPENROUTER_API_KEY)
             client = openai.OpenAI(base_url=base_url, api_key=api_key, max_retries=max_retries, timeout=timeout)
         self.client = client
 

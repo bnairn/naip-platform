@@ -8,7 +8,9 @@ from pathlib import Path
 from naip.config import names
 
 PACKAGES = Path(__file__).resolve().parents[2]
-READ_RE = re.compile(r"""(?:environ\.get|getenv|\b_?env|\b_bool)\(\s*["']([A-Z][A-Z0-9_]*)["']""")
+# A package reads a variable either by its constant (``names.NAIP_LLM_TIMEOUT``) or by a string literal.
+READ_RE = re.compile(r"""\bnames\.([A-Z][A-Z0-9_]*)\b"""
+                     r"""|(?:environ\.get|getenv|\b_?env|\b_bool)\(\s*["']([A-Z][A-Z0-9_]*)["']""")
 
 # Every name, listed by hand. Changing one is a breaking change for every app that sets it.
 EXPECTED = {
@@ -44,7 +46,7 @@ def _package_sources() -> list[Path]:
 def _names_read_by_packages() -> set[str]:
     found: set[str] = set()
     for path in _package_sources():
-        found.update(READ_RE.findall(path.read_text(encoding="utf-8")))
+        found.update(constant or literal for constant, literal in READ_RE.findall(path.read_text(encoding="utf-8")))
     return found
 
 
@@ -82,6 +84,6 @@ def test_fixed_defaults_match_the_package_sources():
     for name, default in names.DEFAULTS.items():
         if name in {"NAIP_CAPTURE_PAYLOADS", "NEO4J_DATABASE"}:
             continue
-        reading = [line for line in lines if f'"{name}"' in line]
+        reading = [line for line in lines if f'"{name}"' in line or re.search(rf"\bnames\.{name}\b", line)]
         assert reading, name
         assert any(re.search(rf"""["']?{re.escape(default)}["']?(?!\d)""", line) for line in reading), (name, default)

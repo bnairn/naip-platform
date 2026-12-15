@@ -6,7 +6,8 @@ requires-python = ">=3.13"
 dependencies = [
     "fastapi>=0.115",
     "uvicorn>=0.30",
-    # naip platform: logs/traces/health+cost events, price table + budgets, one way to call a model.
+    # naip platform: settings, logs/traces/health+cost events, price table + budgets, one way to call a model.
+    "naip-config[settings] @ https://github.com/bnairn/naip-platform/archive/refs/tags/naip-config-v{{ naip_config }}.tar.gz#subdirectory=packages/naip-config",
     "naip-obs @ https://github.com/bnairn/naip-platform/archive/refs/tags/naip-obs-v{{ naip_obs }}.tar.gz#subdirectory=packages/naip-obs",
     "naip-cost @ https://github.com/bnairn/naip-platform/archive/refs/tags/naip-cost-v{{ naip_cost }}.tar.gz#subdirectory=packages/naip-cost",
     "naip-llm{% if kind == 'personal' %}[openai]{% endif %} @ https://github.com/bnairn/naip-platform/archive/refs/tags/naip-llm-v{{ naip_llm }}.tar.gz#subdirectory=packages/naip-llm",

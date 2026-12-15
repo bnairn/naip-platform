@@ -1,13 +1,19 @@
-"""Configuration from the environment (until naip-config exists). All optional."""
+"""Configuration from the environment, read through naip-config. All optional."""
 
 from __future__ import annotations
 
-import os
 from dataclasses import dataclass
+
+from naip.config import env_str, in_cloud, names
+
+_TRUE = ("1", "true", "yes", "on")
 
 
 def _bool(name: str, default: bool = False) -> bool:
-    return os.environ.get(name, str(default)).strip().lower() in ("1", "true", "yes", "on")
+    # Lenient on purpose: an unrecognised value is false, as before naip-config. naip.config.env_bool
+    # would raise ConfigError at startup instead.
+    value = env_str(name)
+    return default if value is None else value.lower() in _TRUE
 
 
 @dataclass(frozen=True)
@@ -28,23 +34,23 @@ class ObsSettings:
 
     @classmethod
     def from_env(cls, service: str | None = None) -> ObsSettings:
-        langfuse = bool(os.environ.get("LANGFUSE_PUBLIC_KEY") and os.environ.get("LANGFUSE_SECRET_KEY"))
-        sink = os.environ.get("NAIP_TRACE_SINK") or ("langfuse" if langfuse else "none")
-        in_cloud = bool(os.environ.get("K_SERVICE") or os.environ.get("CLOUD_RUN_JOB"))
-        svc = (service or os.environ.get("NAIP_SERVICE") or os.environ.get("K_SERVICE")
-               or os.environ.get("CLOUD_RUN_JOB") or "app")
+        public_key = env_str(names.LANGFUSE_PUBLIC_KEY)
+        secret_key = env_str(names.LANGFUSE_SECRET_KEY)
+        sink = env_str(names.NAIP_TRACE_SINK) or ("langfuse" if public_key and secret_key else "none")
+        job = env_str(names.CLOUD_RUN_JOB)
+        svc = service or env_str(names.NAIP_SERVICE) or env_str(names.K_SERVICE) or job or "app"
         return cls(
             service=svc,
-            environment=os.environ.get("NAIP_ENV") or ("production" if in_cloud else "local"),
+            environment=env_str(names.NAIP_ENV) or ("production" if in_cloud() else "local"),
             sink=sink.lower(),
-            capture_payloads=_bool("NAIP_CAPTURE_PAYLOADS"),
-            serverless=_bool("NAIP_FLUSH_ON_RUN_END", bool(os.environ.get("CLOUD_RUN_JOB"))),
-            otlp_endpoint=os.environ.get("OTEL_EXPORTER_OTLP_TRACES_ENDPOINT"),
-            langfuse_base_url=(os.environ.get("LANGFUSE_BASE_URL") or "https://us.cloud.langfuse.com").rstrip("/"),
-            langfuse_public_key=os.environ.get("LANGFUSE_PUBLIC_KEY"),
-            langfuse_secret_key=os.environ.get("LANGFUSE_SECRET_KEY"),
-            workload=os.environ.get("NAIP_WORKLOAD") or svc,
-            events_endpoint=os.environ.get("NAIP_EVENTS_ENDPOINT") or None,
-            events_user=os.environ.get("NAIP_EVENTS_USER") or None,
-            events_token=os.environ.get("NAIP_EVENTS_TOKEN") or None,
+            capture_payloads=_bool(names.NAIP_CAPTURE_PAYLOADS),
+            serverless=_bool(names.NAIP_FLUSH_ON_RUN_END, bool(job)),
+            otlp_endpoint=env_str(names.OTEL_EXPORTER_OTLP_TRACES_ENDPOINT),
+            langfuse_base_url=env_str(names.LANGFUSE_BASE_URL, "https://us.cloud.langfuse.com").rstrip("/"),
+            langfuse_public_key=public_key,
+            langfuse_secret_key=secret_key,
+            workload=env_str(names.NAIP_WORKLOAD) or svc,
+            events_endpoint=env_str(names.NAIP_EVENTS_ENDPOINT),
+            events_user=env_str(names.NAIP_EVENTS_USER),
+            events_token=env_str(names.NAIP_EVENTS_TOKEN),
         )

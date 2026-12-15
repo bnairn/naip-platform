@@ -12,7 +12,6 @@ import asyncio
 import inspect
 import json
 import logging
-import os
 import re
 import types
 from collections.abc import Callable
@@ -22,6 +21,7 @@ from typing import Any, Self
 from urllib.parse import urlparse
 
 from naip.alerts import _http
+from naip.config import env_str, names
 
 log = logging.getLogger("naip.alerts")
 
@@ -128,8 +128,7 @@ class HeartbeatClient:
     @classmethod
     def from_env(cls, *, timeout: float = 10.0) -> HeartbeatClient:
         """``NAIP_HEARTBEAT_URL``. Unset is a no-op that still returns ok results."""
-        url = os.environ.get("NAIP_HEARTBEAT_URL", "").strip()
-        return cls(url or None, timeout=timeout)
+        return cls(env_str(names.NAIP_HEARTBEAT_URL), timeout=timeout)
 
     def track(self, func: Callable | None = None) -> Any:
         """Context manager, ``@track`` / ``@track()`` decorator. Pings start, then ok or fail.
