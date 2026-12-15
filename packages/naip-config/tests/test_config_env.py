@@ -26,7 +26,7 @@ def test_version_matches_pyproject():
     from naip.config import __version__
 
     pyproject = tomllib.loads((Path(__file__).resolve().parents[1] / "pyproject.toml").read_text(encoding="utf-8"))
-    assert __version__ == pyproject["project"]["version"] == "0.1.0"
+    assert __version__ == pyproject["project"]["version"]
 
 
 def test_core_imports_nothing_outside_the_standard_library():

@@ -28,7 +28,7 @@ from naip.config._env import (
     require,
 )
 
-__version__ = "0.1.0"
+__version__ = "0.1.1"
 
 __all__ = ["MASK", "SECRET_SUFFIXES", "ConfigError", "env_bool", "env_float", "env_int", "env_list", "env_str",
            "in_cloud", "is_secret", "names", "redacted", "require"]

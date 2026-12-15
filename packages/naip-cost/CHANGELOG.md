@@ -1,6 +1,7 @@
 # naip-cost changelog
 
-## Unreleased
+## 0.3.0 (2026-12-15)
+- Published to PyPI (NP-0017), with package metadata: README, MIT license, source and changelog links.
 - Fix: Claude Haiku 5.5 prompts over 100K tokens were priced at the short-prompt rate ($0.10/$0.50 per
   MTok) instead of $0.50/$2.50, so `compute_cost()`, ledger entries, traces and `cost_usd` guards reported a
   fifth of the real cost. `ModelPrice` takes an optional `LongContextTier` (threshold and prices);

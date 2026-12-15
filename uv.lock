@@ -706,7 +706,7 @@ requires-dist = [{ name = "naip-config", editable = "packages/naip-config" }]
 
 [[package]]
 name = "naip-config"
-version = "0.1.0"
+version = "0.1.1"
 source = { editable = "packages/naip-config" }
 
 [package.optional-dependencies]
@@ -720,7 +720,7 @@ provides-extras = ["settings"]
 
 [[package]]
 name = "naip-cost"
-version = "0.2.0"
+version = "0.3.0"
 source = { editable = "packages/naip-cost" }
 
 [[package]]
@@ -776,7 +776,7 @@ requires-dist = [
 
 [[package]]
 name = "naip-obs"
-version = "0.5.0"
+version = "0.6.0"
 source = { editable = "packages/naip-obs" }
 dependencies = [
     { name = "naip-config" },

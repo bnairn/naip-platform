@@ -1,6 +1,7 @@
 # naip-obs changelog
 
-## Unreleased
+## 0.6.0 (2026-12-15)
+- Published to PyPI (NP-0017), with package metadata: README, MIT license, source and changelog links.
 - `ObsSettings.from_env()` reads every variable through naip-config (`naip.config.env_str`, `in_cloud()` and
   the `names` constants). New dependency: `naip-config>=0.1.0`. Same variable names, defaults and fields.
 - Booleans (`NAIP_CAPTURE_PAYLOADS`, `NAIP_FLUSH_ON_RUN_END`) keep their lenient parse: an unrecognised value
