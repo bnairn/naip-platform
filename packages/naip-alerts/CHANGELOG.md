@@ -1,5 +1,11 @@
 # naip-alerts changelog
 
+## Unreleased
+- `AlertManager.from_env()` and `HeartbeatClient.from_env()` read every variable through naip-config
+  (`naip.config.env_str` and the `names` constants). New dependency: `naip-config>=0.1.0`, whose core is
+  standard library only, so naip-alerts still installs no third-party package. No behaviour change: values
+  were already stripped and a blank value already counted as unset.
+
 ## 0.1.0 (2026-12-13)
 - `Alert`, `Severity` (`INFO`, `WARNING`, `CRITICAL`), `DeliveryResult` and `AlertRecord`.
   `content_free` defaults on: channels send the title, severity, service, key and tags, and history

@@ -1,5 +1,14 @@
 # naip-obs changelog
 
+## Unreleased
+- `ObsSettings.from_env()` reads every variable through naip-config (`naip.config.env_str`, `in_cloud()` and
+  the `names` constants). New dependency: `naip-config>=0.1.0`. Same variable names, defaults and fields.
+- Booleans (`NAIP_CAPTURE_PAYLOADS`, `NAIP_FLUSH_ON_RUN_END`) keep their lenient parse: an unrecognised value
+  is false, not a `ConfigError`.
+- Values are stripped, and a blank or whitespace-only value counts as unset: the optional fields are `None`
+  rather than `""`, and a blank `NAIP_FLUSH_ON_RUN_END` in a Cloud Run job now takes the job default (on)
+  where it used to read as off.
+
 ## 0.5.0 (2026-12-11)
 - `naip.obs.asgi.RequestEvents(app, known_paths=())`: ASGI middleware emitting one `http` event per request
   with the matched route template (never the concrete path), method, status and duration.

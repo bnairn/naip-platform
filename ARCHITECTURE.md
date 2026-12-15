@@ -23,7 +23,7 @@ installed on the naip-agents VM, the uptime timer in `deploy/vm/`. It holds:
                       dashboards/build.py ──► "naip: overview", "naip: workload detail"
                       naip-control tools/outcomes.py reads the same events (H14–H16)
    naip-evals (CI only; optional naip-cost, naip-llm)
-   naip-config (no naip deps; no package uses it yet, see #36)
+   naip-config (no naip deps): naip-obs, naip-llm and naip-alerts read the environment through it
 ```
 
 ## The workspace
@@ -43,7 +43,8 @@ Every package:
   `__init__.py`.
 
 Versions on `main` (each has a tag): naip-obs 0.5.0, naip-cost 0.2.0, naip-llm 0.2.3, naip-evals 0.1.0,
-naip-alerts 0.1.0. naip-config 0.1.0 is on `main` with no tag until Bryan merges its release (#32).
+naip-alerts 0.1.0, naip-config 0.1.0. naip-obs, naip-llm and naip-alerts have unreleased changes (they read
+settings through naip-config, #36) waiting for their next minor release.
 
 ## Packages
 
@@ -182,21 +183,25 @@ It never fetches secrets: they arrive as environment variables.
   missing or bad field, secret-looking fields masked in `repr()`), `BaseAppSettings` (`APP_ENV`, `LOG_LEVEL`),
   the `Neo4jConfig` mixin and `settings_for(cls)` (cached `get_settings()`).
 
-The other packages don't use it yet. They will once every app pins naip-config directly (#36): the apps
-install naip packages from tag archives, so a naip-* dependency an app doesn't list would be looked up on PyPI.
+naip-obs, naip-llm and naip-alerts read every environment variable through the core readers and `names`
+constants (#36), and depend on `naip-config>=0.1.0`; naip-cost reads none. Each of the four has a test
+listing the variables it reads. Where a package parsed more leniently than the core, it keeps its parsing:
+naip-obs's booleans treat an unrecognised value as false instead of raising `ConfigError`. Blank and
+whitespace-only values now count as unset everywhere. When those packages are released, propagation adds the
+`naip-config` pin to each app that lacks it (NP-0014), since the apps install naip packages from tag archives.
 
 ### Dependencies between packages
 
 | Package | Imports at runtime |
 |---|---|
-| naip-obs | naip-cost, optional (`try: import`) |
+| naip-obs | naip-config (declared); naip-cost, optional (`try: import`) |
 | naip-cost | nothing |
-| naip-llm | naip-obs and naip-cost (declared dependencies) |
+| naip-llm | naip-obs, naip-cost and naip-config (declared dependencies) |
 | naip-evals | naip-cost and naip-llm, optional and lazy |
-| naip-alerts | nothing |
+| naip-alerts | naip-config (declared) |
 | naip-config | nothing (`settings` extra: `pydantic-settings`) |
 
-Only naip-llm declares other naip packages as dependencies, with `>=` lower bounds; the apps pin exact tags.
+naip-llm, naip-obs and naip-alerts declare naip dependencies, with `>=` lower bounds; the apps pin exact tags.
 The `cost` extra on naip-obs and the `llm` extra on naip-evals are empty markers: the app installs the other
 package itself from its tag.
 
@@ -260,12 +265,16 @@ merge to main touching packages/naip-*/pyproject.toml
 
 `copier.yml` (`_subdirectory: template`) asks for the app name/slug/package, `kind` (`work`: Anthropic directly;
 `personal`: OpenRouter, so naip-llm gets the `openai` extra), `llm_model`, `deploy` (`cloudrun` or `none`), GCP
-project and region, `evals` and `alerts`. Hidden answers `naip_obs` ... `naip_alerts` hold the pinned versions.
+project and region, `evals` and `alerts`. Hidden answers `naip_obs` ... `naip_alerts` and `naip_config` hold
+the pinned versions.
 
 A generated app (`requires-python >= 3.13`, its own `exclude-newer = "7 days"`) gets:
 
+- `src/<package>/settings.py`: `Settings(BaseAppSettings)` from naip-config's `settings` extra
+  (`APP_ENV`, `LOG_LEVEL`; the app adds its own fields), `get_settings = settings_for(Settings)`, and
+  `service_name()` (`K_SERVICE`, else the slug). naip-config is pinned next to the other naip packages.
 - `src/<package>/app.py`: FastAPI with `/ping` and an example `/ask` that calls `LLM.from_env()` inside a
-  `RunContext`, wrapped in `RequestEvents`; `obs.configure()` in the lifespan.
+  `RunContext`, wrapped in `RequestEvents`; `get_settings()` and `obs.configure()` in the lifespan.
 - `src/<package>/jobs.py`: `python -m <package>.jobs <name>`; each job runs in a `RunContext` and, with
   `alerts`, a heartbeat and a critical page on failure.
 - `tests/test_app.py`, and `tests/test_evals.py` when `evals` is on (naip-evals in the dev group).
@@ -277,7 +286,10 @@ A generated app (`requires-python >= 3.13`, its own `exclude-newer = "7 days"`) 
   deploy and Dockerfile (`ghcr.io/astral-sh/uv:0.13.10`, `uv sync --locked --no-dev --no-editable`) install
   from it with `--locked`, so a missing or stale lock fails the build (H3, #20).
 
-No test renders the template.
+`tests/test_template.py` renders the Python files of `src/` and `tests/` with Jinja for both `kind`s, checks
+that they compile, and imports the rendered `settings.py` and builds its settings with no `.env` file. Nothing
+in this repo runs a whole `copier copy` (it needs the network for the GitHub pins and `uv lock`); the
+generated app's own `tests/test_app.py` covers the app end to end in its CI.
 
 ## Dashboards and uptime
 

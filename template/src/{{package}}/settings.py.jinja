@@ -1,0 +1,28 @@
+"""{{ app_name }} settings, read once from the environment (and `.env` if there is one) through naip-config.
+
+Add the app's own settings as fields: `max_items: int = 20` reads MAX_ITEMS. A required field with no default
+fails at startup with one ConfigError that lists every missing variable. `repr()` masks secret-looking
+fields (`*_key`, `*_password`, `*_token`, ...); log the whole config with `redacted(get_settings().model_dump())`.
+The naip packages (NAIP_*, LANGFUSE_*, ...) read their own variables; they don't need fields here.
+{% if kind == 'work' %}
+Neo4j: also inherit `naip.config.settings.Neo4jConfig` for NEO4J_URI, NEO4J_USERNAME, NEO4J_PASSWORD (required)
+and NEO4J_DATABASE (default neo4j).
+{% endif %}
+"""
+
+from __future__ import annotations
+
+from naip.config import env_str, names
+from naip.config.settings import BaseAppSettings, settings_for
+
+
+class Settings(BaseAppSettings):
+    """APP_ENV (default dev) and LOG_LEVEL (default INFO) come from BaseAppSettings."""
+
+
+get_settings = settings_for(Settings)   # cached; get_settings.cache_clear() in tests
+
+
+def service_name() -> str:
+    """The Cloud Run service name in the cloud, else the app's slug."""
+    return env_str(names.K_SERVICE, "{{ app_slug }}")

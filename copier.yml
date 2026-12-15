@@ -63,3 +63,4 @@ naip_cost: {type: str, default: "0.2.0", when: false}
 naip_llm: {type: str, default: "0.2.3", when: false}
 naip_evals: {type: str, default: "0.1.0", when: false}
 naip_alerts: {type: str, default: "0.1.0", when: false}
+naip_config: {type: str, default: "0.1.0", when: false}

@@ -6,6 +6,7 @@ requires-python = ">=3.11"
 dependencies = [
     "naip-obs>=0.4.0",
     "naip-cost>=0.2.0",
+    "naip-config>=0.1.0",
     "anthropic>=2.14",
     "pydantic>=2.7",
 ]

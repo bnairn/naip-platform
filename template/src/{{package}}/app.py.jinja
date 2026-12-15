@@ -2,12 +2,11 @@
 
 Observability comes from naip-obs (JSON logs, traces, one health event per request and per LLM call) and every
 model call goes through naip-llm (tracing, cost, fallback models, guardrails). Configure by environment; see
-.env.example.
+.env.example and settings.py.
 """
 
 from __future__ import annotations
 
-import os
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
@@ -15,6 +14,8 @@ from naip import obs
 from naip.llm import LLM
 from naip.obs.asgi import RequestEvents
 from pydantic import BaseModel
+
+from {{ package }}.settings import get_settings, service_name
 
 _llm: LLM | None = None
 
@@ -29,7 +30,8 @@ def llm() -> LLM:
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    obs.configure(service=os.environ.get("K_SERVICE", "{{ app_slug }}"))
+    get_settings()   # fail at startup, listing every missing variable, not on the first request
+    obs.configure(service=service_name())
     yield
     obs.flush()
 

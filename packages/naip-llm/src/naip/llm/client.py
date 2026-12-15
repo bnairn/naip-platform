@@ -15,7 +15,6 @@ Every attempt is an LLM span (naip-obs): tokens, cost, latency, errors. Policy:
 from __future__ import annotations
 
 import logging
-import os
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import Any
@@ -23,6 +22,7 @@ from typing import Any
 from pydantic import BaseModel
 
 from naip import obs
+from naip.config import env_float, env_int, env_list, env_str, names
 from naip.llm.backends import STOP_REFUSED, STOP_TRUNCATED, AnthropicBackend, OpenAIBackend, Raw
 from naip.llm.errors import InvalidOutput, ModelUnavailable, Refused, TruncatedResponse
 
@@ -82,29 +82,28 @@ class LLM:
         """NAIP_LLM_BACKEND=anthropic|openrouter|openai|ollama (default anthropic), NAIP_LLM_MODEL,
         NAIP_LLM_FALLBACK_MODELS (comma list), NAIP_LLM_EFFORT, NAIP_LLM_TIMEOUT (s), NAIP_LLM_MAX_RETRIES,
         NAIP_LLM_BASE_URL (openai/ollama). App name defaults to NAIP_WORKLOAD."""
-        env = os.environ.get
-        name = (overrides.pop("backend", None) or env("NAIP_LLM_BACKEND") or "anthropic").lower()
-        timeout = float(env("NAIP_LLM_TIMEOUT") or 600)
-        retries = int(env("NAIP_LLM_MAX_RETRIES") or 2)
+        name = (overrides.pop("backend", None) or env_str(names.NAIP_LLM_BACKEND, "anthropic")).lower()
+        timeout = env_float(names.NAIP_LLM_TIMEOUT, 600.0)   # a bad value raises ConfigError (a ValueError)
+        retries = env_int(names.NAIP_LLM_MAX_RETRIES, 2)
         if name == "anthropic":
             backend: Any = AnthropicBackend(client, max_retries=retries, timeout=timeout)
             default_model = "claude-opus-5-5"
         elif name in ("openrouter", "openai", "ollama"):
-            base = env("NAIP_LLM_BASE_URL") or ("http://localhost:11434/v1" if name == "ollama" else None)
+            base = env_str(names.NAIP_LLM_BASE_URL) or ("http://localhost:11434/v1" if name == "ollama" else None)
             key = "ollama" if name == "ollama" else None
             backend = OpenAIBackend(client, name=name, base_url=base, api_key=key, max_retries=retries,
                                     timeout=timeout)
             default_model = ""
         else:
             raise ValueError(f"NAIP_LLM_BACKEND={name!r}: expected anthropic, openrouter, openai or ollama")
-        model = overrides.pop("model", None) or env("NAIP_LLM_MODEL") or default_model
+        model = overrides.pop("model", None) or env_str(names.NAIP_LLM_MODEL) or default_model
         if not model:
             raise ValueError(f"NAIP_LLM_MODEL is required for the {name} backend")
         fallbacks = overrides.pop("fallback_models", None)
         if fallbacks is None:
-            fallbacks = [m.strip() for m in (env("NAIP_LLM_FALLBACK_MODELS") or "").split(",") if m.strip()]
-        overrides.setdefault("effort", env("NAIP_LLM_EFFORT") or None)
-        overrides.setdefault("app", env("NAIP_WORKLOAD") or None)
+            fallbacks = env_list(names.NAIP_LLM_FALLBACK_MODELS)
+        overrides.setdefault("effort", env_str(names.NAIP_LLM_EFFORT))
+        overrides.setdefault("app", env_str(names.NAIP_WORKLOAD))
         return cls(backend, model, fallback_models=fallbacks, **overrides)
 
     # ------------------------------------------------------------------ call

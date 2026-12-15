@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import asyncio
 import logging
-import os
 import re
 import threading
 from collections.abc import Mapping, Sequence
@@ -22,6 +21,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from naip.alerts.channels import Channel, ConsoleChannel, NtfyChannel, SlackWebhookChannel
 from naip.alerts.history import HistoryStore, InMemoryHistoryStore, JsonlHistoryStore
 from naip.alerts.model import Alert, AlertRecord, DeliveryResult, Severity, _aware, severity_rank
+from naip.config import env_str, names
 
 log = logging.getLogger("naip.alerts")
 
@@ -185,10 +185,6 @@ def _record(alert: Alert, when: datetime, *, delivered: bool, suppressed: bool, 
     )
 
 
-def _env(name: str) -> str:
-    return os.environ.get(name, "").strip()
-
-
 class AlertManager:
     """One entry point for apps. ``from_env`` is the two-line setup; ``send`` does the rest."""
 
@@ -317,29 +313,29 @@ class AlertManager:
         """
         if channels is None and routes is None:
             built: list[Channel] = []
-            ntfy_url = _env("NAIP_ALERT_NTFY_URL")
+            ntfy_url = env_str(names.NAIP_ALERT_NTFY_URL)
             if ntfy_url:
-                built.append(NtfyChannel(ntfy_url, token=_env("NAIP_ALERT_NTFY_TOKEN") or None))
-            slack = _env("NAIP_ALERT_SLACK_WEBHOOK")
+                built.append(NtfyChannel(ntfy_url, token=env_str(names.NAIP_ALERT_NTFY_TOKEN)))
+            slack = env_str(names.NAIP_ALERT_SLACK_WEBHOOK)
             if slack:
                 built.append(SlackWebhookChannel(slack))
             if not built:
                 built.append(ConsoleChannel())
             channels = built
         if history is None:
-            path = _env("NAIP_ALERT_HISTORY_PATH")
+            path = env_str(names.NAIP_ALERT_HISTORY_PATH)
             history = JsonlHistoryStore(path) if path else InMemoryHistoryStore()
         if quiet_hours is None:
-            spec = _env("NAIP_ALERT_QUIET_HOURS")
+            spec = env_str(names.NAIP_ALERT_QUIET_HOURS)
             if spec:
-                tz_name = _env("NAIP_ALERT_TZ") or "UTC"
+                tz_name = env_str(names.NAIP_ALERT_TZ, "UTC")
                 try:
                     tz: ZoneInfo | str = ZoneInfo(tz_name)
                 except ZoneInfoNotFoundError as exc:
                     raise ValueError(f"NAIP_ALERT_TZ={tz_name!r} is not a known timezone") from exc
                 quiet_hours = QuietHours.parse(spec, tz)
         if service is None:
-            service = _env("NAIP_SERVICE") or _env("NAIP_WORKLOAD") or _env("K_SERVICE") or None
+            service = env_str(names.NAIP_SERVICE) or env_str(names.NAIP_WORKLOAD) or env_str(names.K_SERVICE)
         return cls(channels, routes=routes, history=history, cooldown=cooldown, quiet_hours=quiet_hours,
                    service=service, clock=clock)
 
