@@ -1,12 +1,12 @@
 # Architecture
 
-What is built on `main` as of 2026-12-14. For usage see the [README](README.md); for the release steps see
+What is built on `main` as of 2026-12-15. For usage see the [README](README.md); for the release steps see
 [docs/RELEASING.md](docs/RELEASING.md); for why things are this way see [decisions/](decisions/README.md).
 
 naip-platform is not a service. Nothing here runs on its own except five GitHub Actions workflows and, once
 installed on the naip-agents VM, the uptime timer in `deploy/vm/`. It holds:
 
-1. Six Python libraries (`packages/naip-*`) that the apps install from tagged GitHub archives.
+1. Seven Python libraries (`packages/naip-*`) that the apps install from tagged GitHub archives.
 2. A copier template (`template/`, `copier.yml`) for new apps.
 3. Release tooling (`scripts/release.py`, `releases/consumers.json`, `release.yml`, `propagate-pins.yml`).
 4. Grafana dashboards as code (`dashboards/build.py`) and an uptime check (`scripts/uptime.py` on the
@@ -23,13 +23,14 @@ installed on the naip-agents VM, the uptime timer in `deploy/vm/`. It holds:
                       dashboards/build.py ──► "naip: overview", "naip: workload detail"
                       naip-control tools/outcomes.py reads the same events (H14–H16)
    naip-evals (CI only; optional naip-cost, naip-llm)
-   naip-config (no naip deps): naip-obs, naip-llm and naip-alerts read the environment through it
+   naip-config (no naip deps): naip-obs, naip-llm, naip-alerts and naip-neo4j read the environment through it
+   naip-neo4j ──► naip-config; ──(optional)──► naip-obs step spans; ──► Neo4j / Aura (neo4j driver)
 ```
 
 ## The workspace
 
 One `uv` workspace (root `pyproject.toml`, `members = ["packages/*"]`). The root project `naip-platform`
-(version `0.0.0`, never released) depends on all six packages as workspace sources (naip-config with its
+(version `0.0.0`, never released) depends on all seven packages as workspace sources (naip-config with its
 `settings` extra) so one `uv sync --locked` installs everything for tests. One `uv.lock` covers the workspace. `[tool.uv] exclude-newer = "7 days"` keeps
 the resolver off anything published in the last week.
 
@@ -43,8 +44,9 @@ Every package:
   `__init__.py`.
 
 Versions on `main` (each has a tag): naip-obs 0.5.0, naip-cost 0.2.0, naip-llm 0.2.3, naip-evals 0.1.0,
-naip-alerts 0.1.0, naip-config 0.1.0. naip-obs, naip-llm and naip-alerts have unreleased changes (they read
-settings through naip-config, #36) waiting for their next minor release.
+naip-alerts 0.1.0, naip-config 0.1.0, and naip-neo4j 0.1.0 (#33; tagged when the PR that adds it merges).
+naip-obs, naip-llm and naip-alerts have unreleased changes (they read settings through naip-config, #36)
+waiting for their next minor release.
 
 ## Packages
 
@@ -190,6 +192,28 @@ naip-obs's booleans treat an unrecognised value as false instead of raising `Con
 whitespace-only values now count as unset everywhere. When those packages are released, propagation adds the
 `naip-config` pin to each app that lacks it (NP-0014), since the apps install naip packages from tag archives.
 
+### naip-neo4j (`packages/naip-neo4j`)
+
+One Neo4j driver wrapper. Deps: `neo4j>=5.20`, `naip-config>=0.1.0` (core only); naip-obs is optional.
+
+- `_base.py`: what sync and async share. `ClientBase` reads `NEO4J_URI`, `NEO4J_USERNAME`, `NEO4J_PASSWORD`
+  (`require()`, one `ConfigError` for every missing one) and `NEO4J_DATABASE` (default `neo4j`); arguments
+  override them. Aura-safe driver defaults from workgraph's `db.py`: liveness check 30 s, connection lifetime
+  900 s, acquisition timeout 60 s, managed-transaction retry time 30 s, keep-alive; each is an argument, and
+  other driver options pass through. Also `RETRYABLE_ERRORS` (`SessionExpired`, `ServiceUnavailable`,
+  `TransientError`), the backoff, the counters dict and the span.
+- `client.py`: `Neo4j` (lazy, thread-safe driver; `verify()` never raises; `session()`; `read`/`write` via
+  `execute_query` with `RoutingControl.READ`/`WRITE`; `batch()` one `execute_query` per `batch_size` rows as
+  `$rows`; `run_retryable(fn)` for plain `session.run` code, at most 3 attempts with a doubling delay capped at
+  10 s, reopening the driver between attempts), `get_client()`, `close_all()`.
+- `aio.py`: `AsyncNeo4j` (`read`, `write`, `verify`, `session`), `get_async_client()`, `aclose_all()`.
+- `_json.py`: `jsonable()` for nodes, relationships, paths, temporal and spatial values, records and bytes.
+
+With naip-obs installed, `read`, `write` and `batch` open a `step` span named `neo4j.<op>` (so no event; the
+event schema above is unchanged) with the query shape (string literals masked, 200 characters), the database
+and counts. Parameter values are never recorded. Tests use a fake driver; `tests/test_neo4j_integration.py`
+runs only when `NEO4J_URI` is set, and CI doesn't set it.
+
 ### Dependencies between packages
 
 | Package | Imports at runtime |
@@ -200,8 +224,9 @@ whitespace-only values now count as unset everywhere. When those packages are re
 | naip-evals | naip-cost and naip-llm, optional and lazy |
 | naip-alerts | naip-config (declared) |
 | naip-config | nothing (`settings` extra: `pydantic-settings`) |
+| naip-neo4j | naip-config (declared); naip-obs, optional (`try: import`) |
 
-naip-llm, naip-obs and naip-alerts declare naip dependencies, with `>=` lower bounds; the apps pin exact tags.
+naip-llm, naip-obs, naip-alerts and naip-neo4j declare naip dependencies, with `>=` lower bounds; the apps pin exact tags.
 The `cost` extra on naip-obs and the `llm` extra on naip-evals are empty markers: the app installs the other
 package itself from its tag.
 
@@ -326,3 +351,4 @@ All third-party actions are pinned to commit SHAs. Tests use fakes; nothing call
 - Grafana Cloud, Langfuse and their retention (Grafana's free tier keeps 14 days, per the dashboard text).
 - The original platform plan and PRDs (`AI-PLATFORM-COMPONENT-PLAN.md`, `platform-prds/`): private, not in
   this repo. New packages are specified in issues instead (naip-config #32, naip-neo4j #33).
+- The apps' move onto naip-neo4j: one PR per app in its own repo, filed separately (#33).

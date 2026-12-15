@@ -1,8 +1,7 @@
 # naip-platform
 
 Shared, versioned building blocks for Nairn AI Projects (`naip`), one `uv` workspace with independently
-versioned packages. New packages are specified in issues labelled `enhancement`: naip-neo4j
-([#33](https://github.com/bnairn/naip-platform/issues/33)) is next.
+versioned packages. New packages are specified in issues labelled `enhancement`.
 
 | Package | What | Version |
 |---|---|---|
@@ -12,6 +11,7 @@ versioned packages. New packages are specified in issues labelled `enhancement`:
 | [`naip-evals`](packages/naip-evals) | CI regression checks: prompt cache, routing, cost, latency, tools, output | 0.1.0 |
 | [`naip-alerts`](packages/naip-alerts) | ntfy and Slack pages, quiet hours, JSONL history, dead-man's-switch heartbeats | 0.1.0 |
 | [`naip-config`](packages/naip-config) | Typed environment readers, one error for every missing variable, redaction, the canonical variable names; pydantic-settings blocks for apps | 0.1.0 |
+| [`naip-neo4j`](packages/naip-neo4j) | One Neo4j driver wrapper, sync and async: Aura-safe defaults, bounded retries, `read`/`write`/`batch`, JSON-safe values | 0.1.0 |
 
 ## Install in an app
 
@@ -114,7 +114,25 @@ naip-llm  @ https://github.com/bnairn/naip-platform/archive/refs/tags/naip-llm-v
 naip-evals @ https://github.com/bnairn/naip-platform/archive/refs/tags/naip-evals-v0.1.0.tar.gz#subdirectory=packages/naip-evals
 naip-alerts @ https://github.com/bnairn/naip-platform/archive/refs/tags/naip-alerts-v0.1.0.tar.gz#subdirectory=packages/naip-alerts
 naip-config[settings] @ https://github.com/bnairn/naip-platform/archive/refs/tags/naip-config-v0.1.0.tar.gz#subdirectory=packages/naip-config
+naip-neo4j @ https://github.com/bnairn/naip-platform/archive/refs/tags/naip-neo4j-v0.1.0.tar.gz#subdirectory=packages/naip-neo4j
 ```
+
+An app that installs naip-neo4j lists naip-config next to it (naip-neo4j depends on it, and nothing is on PyPI).
+
+## naip-neo4j: one Neo4j client
+
+```python
+from naip.neo4j import get_client, jsonable
+
+client = get_client()                    # NEO4J_URI, NEO4J_USERNAME, NEO4J_PASSWORD, NEO4J_DATABASE
+rows = client.read("MATCH (p:Person {id: $id}) RETURN p", id="a1")
+client.batch("UNWIND $rows AS row MERGE (p:Person {id: row.id})", people)   # one transaction per 1,000 rows
+json.dumps(jsonable(rows))
+```
+
+`AsyncNeo4j` has the same settings and defaults. Plain `session.run` code goes through `run_retryable(fn)`,
+which retries only on `SessionExpired`, `ServiceUnavailable` and `TransientError`. Details:
+[`packages/naip-neo4j`](packages/naip-neo4j).
 
 ## naip-evals: CI gates with no API spend
 

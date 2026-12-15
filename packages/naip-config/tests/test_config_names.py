@@ -73,16 +73,15 @@ def test_every_variable_a_package_reads_has_a_constant():
 
 
 def test_every_package_constant_is_still_read_by_a_package():
-    app_only = {"NEO4J_URI", "NEO4J_USERNAME", "NEO4J_PASSWORD", "NEO4J_DATABASE"}
-    stale = set(names.ALL_NAMES) - app_only - _names_read_by_packages()
+    stale = set(names.ALL_NAMES) - _names_read_by_packages()
     assert stale == set(), f"no naip package reads these any more: {sorted(stale)}"
 
 
 def test_fixed_defaults_match_the_package_sources():
-    # A string default sits on the line that reads the variable. Booleans and app-only names are checked above.
+    # A string default sits on the line that reads the variable. Booleans are checked above.
     lines = [line for path in _package_sources() for line in path.read_text(encoding="utf-8").splitlines()]
     for name, default in names.DEFAULTS.items():
-        if name in {"NAIP_CAPTURE_PAYLOADS", "NEO4J_DATABASE"}:
+        if name == "NAIP_CAPTURE_PAYLOADS":
             continue
         reading = [line for line in lines if f'"{name}"' in line or re.search(rf"\bnames\.{name}\b", line)]
         assert reading, name
