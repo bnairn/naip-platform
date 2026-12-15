@@ -6,6 +6,8 @@
 - **Wrap units of work in `naip.obs.RunContext`** (jobs, requests that do real work). Don't add custom metrics;
   the events already feed the dashboards.
 - **Never log, print or trace content**: no prompts, model output, user data or secrets. Log counts and IDs.
+- **Settings go through `naip.config`**: add a field to `Settings` in `src/{{ package }}/settings.py` and read it
+  with `get_settings()`; don't call `os.environ` directly. Log the config only via `naip.config.redacted()`.
 - **Secrets** live in Secret Manager{% if kind == 'personal' %} / 1Password{% endif %}; never commit them or print them.
 - **Model**: {{ llm_model }} via {% if kind == 'work' %}Anthropic directly (work data; no third party){% else %}OpenRouter (personal app; own key with a spending limit){% endif %}.
 - **Dependencies are locked**: `uv.lock` is committed, and CI, deploy and the Dockerfile run `uv sync --locked`.
