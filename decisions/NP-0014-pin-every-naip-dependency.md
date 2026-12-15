@@ -1,7 +1,6 @@
 # NP-0014: Apps pin every naip package they install; propagation adds missing pins
 
-**Status:** Proposed (2026-12-14). Asked for by Bryan the same day. This changes the release path, so it takes
-effect when he merges the PR.
+**Status:** Accepted (2026-12-14, Bryan merged naip-platform#35). He asked for it the same day.
 
 **Context.** The apps install naip packages from tag archives (NP-0003), and none of them are on PyPI (checked
 2026-12-14: `pypi.org/simple/naip-*` is 404 for all seven names). An app lists every naip package it uses as a
