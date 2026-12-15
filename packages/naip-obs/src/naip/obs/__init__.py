@@ -17,11 +17,12 @@ Health and cost events (one per run, LLM call, tool call and HTTP request; numbe
 go to NAIP_EVENTS_ENDPOINT when it is set: see naip.obs.events.
 """
 
+from naip.obs.asgi import current_request_id
 from naip.obs.events import record_request
 from naip.obs.logs import configure_logging, get_logger
 from naip.obs.pricing import PRICES_AS_OF, cost_usd
 from naip.obs.tracing import RunContext, configure, current_trace_id, flush, llm, step, tool
 
-__all__ = ["PRICES_AS_OF", "RunContext", "configure", "configure_logging", "cost_usd", "current_trace_id", "flush",
-           "get_logger", "llm", "record_request", "step", "tool"]
+__all__ = ["PRICES_AS_OF", "RunContext", "configure", "configure_logging", "cost_usd", "current_request_id",
+           "current_trace_id", "flush", "get_logger", "llm", "record_request", "step", "tool"]
 __version__ = "0.6.0"

@@ -55,15 +55,21 @@ Logs, traces and health/cost events. Runtime deps: `opentelemetry-api`, `-sdk`, 
 | Module | What |
 |---|---|
 | `settings.py` | `ObsSettings.from_env()`: every setting comes from the environment (table below). |
-| `logs.py` | `configure_logging()`: JSON lines to stdout with `trace_id`/`span_id` outside `local`, plain text locally. |
+| `logs.py` | `configure_logging()`: JSON lines to stdout with `trace_id`/`span_id` (and `request_id` inside a `RequestEvents` request) outside `local`, plain text locally. |
 | `tracing.py` | `configure()`, `RunContext`, `tool()`, `step()`, `llm()`, `flush()`, `current_trace_id()`. OTel spans with `langfuse.*` and `gen_ai.*` attributes. |
 | `events.py` | `emit()`, `record_request()`, `configure_events()`. One OTLP log record per run, tool call, LLM call and HTTP request. |
-| `asgi.py` | `RequestEvents(app)`: ASGI middleware, one `http` event per request with the route *template*. |
+| `asgi.py` | `RequestEvents(app)`: ASGI middleware, one `http` event per request with the route *template*. `current_request_id()`: the request's correlation id (below). |
 | `pricing.py` | `cost_usd()`, `PRICES_AS_OF`: re-exports naip-cost if it is installed; otherwise cost is `None`. naip-obs has no price table of its own. |
 
 Public API (`naip.obs.__all__`): `configure`, `configure_logging`, `get_logger`, `RunContext`, `tool`, `step`,
-`llm`, `flush`, `current_trace_id`, `record_request`, `cost_usd`, `PRICES_AS_OF`. `naip.obs.asgi.RequestEvents`
-is imported from its module.
+`llm`, `flush`, `current_trace_id`, `current_request_id`, `record_request`, `cost_usd`, `PRICES_AS_OF`.
+`naip.obs.asgi.RequestEvents` is imported from its module.
+
+Request correlation id: `RequestEvents` takes the request's `X-Request-ID` header when it is 1-128 characters
+from `A-Z a-z 0-9 . _ : -`, and otherwise generates a uuid4 hex (a malformed header is replaced, not
+rejected). It holds the id in a contextvar for the request (`current_request_id()`; `None` outside one),
+adds it as `request_id` to JSON log records written during the request and to the `http` event, and sets it
+as the response's `X-Request-ID` header, replacing any the app set. No new dependency.
 
 `configure()` runs once per process (later calls return the first settings). Trace sink: `NAIP_TRACE_SINK`
 (`none|stdout|otlp|langfuse`), defaulting to `langfuse` when both Langfuse keys are set and `none` otherwise;
@@ -98,7 +104,7 @@ and naip-control's `tools/outcomes.py`.
 | `run` | `RunContext` exit | `name`, `status` (`ok`/`error`), `error_type`, `duration_s`, `trace_id` |
 | `llm` | `llm()` exit (and so every naip-llm attempt) | `purpose`, `name` (same value), `status`, `error_type`, `duration_s`, `trace_id`, `model`, `tokens_in`, `tokens_out`, `tokens_cache_read`, `tokens_cache_write`, `cost_usd` (the last five only after `record_usage()`) |
 | `tool` | `tool()` exit | `name`, `status`, `error_type`, `duration_s`, `trace_id` |
-| `http` | `record_request()` / `RequestEvents` | `route` (template, `other` when unmatched), `method`, `status_code`, `status` (`error` when ≥ 500), `duration_s` |
+| `http` | `record_request()` / `RequestEvents` | `route` (template, `other` when unmatched), `method`, `status_code`, `status` (`error` when ≥ 500), `duration_s`, `request_id` (from `RequestEvents`, or when passed to `record_request()`) |
 | `uptime` | `scripts/uptime.py` and `.github/workflows/uptime.yml` (not the library) | `target`, `status` (`ok` when the HTTP code matches the expected one), `status_code` (`000` when no HTTP answer came back), `duration_s`, `source` (`vm` or `github`); `component = "uptime-check"`, `environment = "production"` |
 
 `step()` opens a span but emits no event. No package emits an `eval` event: `tools/outcomes.py` queries

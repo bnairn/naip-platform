@@ -16,6 +16,7 @@ class JsonFormatter(logging.Formatter):
         self.service = service
 
     def format(self, record: logging.LogRecord) -> str:
+        from naip.obs.asgi import current_request_id
         from naip.obs.tracing import current_span_ids
 
         out = {"ts": datetime.fromtimestamp(record.created, UTC).isoformat(timespec="milliseconds"),
@@ -24,6 +25,9 @@ class JsonFormatter(logging.Formatter):
         trace_id, span_id = current_span_ids()
         if trace_id:
             out["trace_id"], out["span_id"] = trace_id, span_id
+        request_id = current_request_id()
+        if request_id:
+            out["request_id"] = request_id
         out.update({k: v for k, v in vars(record).items() if k not in _STD and not k.startswith("_")})
         if record.exc_info:
             out["exc_type"] = record.exc_info[0].__name__ if record.exc_info[0] else None

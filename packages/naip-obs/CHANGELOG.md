@@ -1,5 +1,13 @@
 # naip-obs changelog
 
+## Unreleased
+- Request correlation id. `RequestEvents` uses the request's `X-Request-ID` header when it is well-formed
+  (1-128 characters from `A-Z a-z 0-9 . _ : -`) and otherwise generates a uuid4 hex. The id is the
+  `request_id` of the `http` event and of every JSON log record written during the request, and is echoed in
+  the response's `X-Request-ID` header (replacing one the app set). `naip.obs.current_request_id()` returns
+  it (`None` outside a request). No new dependency.
+- `record_request()` takes an optional `request_id`.
+
 ## 0.6.0 (2026-12-15)
 - Published to PyPI (NP-0017), with package metadata: README, MIT license, source and changelog links.
 - `ObsSettings.from_env()` reads every variable through naip-config (`naip.config.env_str`, `in_cloud()` and
