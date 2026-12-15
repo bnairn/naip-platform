@@ -9,7 +9,9 @@ detect-releases prints a JSON list of packages whose <name>-v<version> tag does 
 exist yet, and writes GitHub Actions outputs when GITHUB_OUTPUT is set.
 extract-changelog prints the matching changelog section (or a one-line fallback).
 bump-pin rewrites a consumer pyproject.toml pin to a new tag, keeping the
-subdirectory fragment and the surrounding formatting.
+subdirectory fragment and the surrounding formatting. A PyPI requirement
+("naip-obs>=0.6.0,<0.7") becomes the range from the tag's version to the next
+breaking one, so apps can move off URL pins one at a time (naip-platform#50).
 
 cut-releases and propagate are the workflow entry points. They shell out to git,
 gh, and uv; the pure helpers above are what the tests cover. propagate reads
@@ -242,6 +244,43 @@ def _table_re(package: str) -> re.Pattern[str]:
     )
 
 
+@functools.lru_cache(maxsize=32)
+def _range_re(package: str) -> re.Pattern[str]:
+    """A quoted PyPI requirement with a version specifier: "naip-obs>=0.6.0,<0.7" (NP-0017).
+
+    The name must follow a quote, with no "#" before it on the line, so comments and URL pins don't
+    match. The specifier stops at the closing quote or an environment marker (";"), which stay as they were.
+    """
+    return re.compile(
+        rf"^(?P<prefix>[^#\n]*?['\"]\s*){re.escape(package)}(?![A-Za-z0-9._-])"
+        r"""(?P<extras>\[[^\]\n]*\])?(?P<spec>\s*[<>=!~][^'";\n@]*)(?=['";])"""
+    )
+
+
+def version_range(version: str) -> str:
+    """The requirement an app gets for a released version: this version up to the next breaking one.
+
+    0.x versions break on the minor (0.6.0 -> ">=0.6.0,<0.7"); 1.0 and later on the major.
+    """
+    validate_version(version)
+    major, minor = (int(part) for part in version.split(".")[:2])
+    upper = f"0.{minor + 1}" if major == 0 else str(major + 1)
+    return f">={version},<{upper}"
+
+
+def _version_from_tag(package: str, tag: str) -> str | None:
+    prefix = f"{package}-v"
+    if not tag.startswith(prefix) or not _VERSION_RE.fullmatch(tag[len(prefix) :]):
+        return None
+    return tag[len(prefix) :]
+
+
+def current_range_specs(content: str, package: str) -> list[str]:
+    """The version specifiers of package's PyPI requirements, for example [">=0.6.0,<0.7"]."""
+    validate_package(package)
+    return [m.group("spec").strip() for line in content.splitlines() for m in _range_re(package).finditer(line)]
+
+
 def tag_in_url(url: str) -> str | None:
     if PLATFORM_MARK not in url:
         return None
@@ -301,7 +340,19 @@ def _rewrite_line(line: str, package: str, new_tag: str) -> str:
             return match.group(0)
         return f"{match.group('prefix')}{package}{body}"
 
+    version = _version_from_tag(package, new_tag)
+
+    def repl_range(match: re.Match[str]) -> str:
+        spec = match.group("spec")
+        if version is None or spec.strip() == version_range(version):
+            return match.group(0)
+        lead = spec[: len(spec) - len(spec.lstrip())]
+        trail = spec[len(spec.rstrip()) :]
+        extras = match.group("extras") or ""
+        return f"{match.group('prefix')}{package}{extras}{lead}{version_range(version)}{trail}"
+
     line = _requirement_re(package).sub(repl_url, line)
+    line = _range_re(package).sub(repl_range, line)
     return _table_re(package).sub(repl_table, line)
 
 
@@ -309,7 +360,9 @@ def bump_pin(content: str, package: str, tag: str) -> tuple[str, bool]:
     """Point package's naip-platform pin at tag. Return (content, changed).
 
     Archive URLs and git+https pins are updated in place. The subdirectory
-    fragment, extras, quotes, and spacing stay as they were. A pin that already
+    fragment, extras, quotes, and spacing stay as they were. A PyPI requirement
+    with a version specifier ("naip-obs>=0.6.0,<0.7") becomes version_range() of
+    the tag's version; extras and environment markers stay. A pin that already
     uses tag is left byte-for-byte unchanged.
     """
     validate_package(package)
@@ -356,9 +409,10 @@ def applicable_releases(content: str, releases: list[Release]) -> tuple[list[Rel
     skipped: list[str] = []
     for release in releases:
         tags = current_pin_tags(content, release.package)
-        if not tags:
+        specs = current_range_specs(content, release.package)
+        if not tags and not specs:
             skipped.append(f"does not pin {release.package}")
-        elif all(tag == release.tag for tag in tags):
+        elif all(tag == release.tag for tag in tags) and all(s == version_range(release.version) for s in specs):
             skipped.append(f"{release.package} already at {release.tag}")
         else:
             selected.append(release)
@@ -400,10 +454,21 @@ def add_missing_pins(
     line copies the format of a released package's pin (quotes, indentation, archive or git URL) and
     goes just before it. Anything this can't do safely raises, so the consumer fails loudly instead of
     getting a PR that can't lock.
+
+    A consumer that requires the released packages from PyPI ("naip-obs>=0.6.0,<0.7", NP-0017) needs
+    nothing added: PyPI resolves their naip dependencies like any other.
     """
     added: list[Release] = []
-    missing = [d for d in required_naip([r.package for r in releases], meta) if not current_pin_tags(content, d)]
+    missing = [
+        d
+        for d in required_naip([r.package for r in releases], meta)
+        if not current_pin_tags(content, d) and not current_range_specs(content, d)
+    ]
     if not missing:
+        return content, added
+    if not any(current_pin_tags(content, r.package) for r in releases) and any(
+        current_range_specs(content, r.package) for r in releases
+    ):
         return content, added
     lines = content.splitlines(keepends=True)
     anchor_index, anchor_match, anchor_pkg = None, None, ""
