@@ -4,7 +4,7 @@
 > the naip-agents VM every 5 minutes, and `uptime.yml` is the backstop.
 
 **Status:** Accepted. **Date:** 2026-12-11 (6c80a38, "Grafana dashboards as code, and 15-minute uptime checks as
-events"). n886b-twin was added to the workload list on 2026-12-13 (5aa64ac, d5547b5).
+events"). n886b-twin was added to the workload list on 2026-12-13 (5aa64ac, d5547b5), and swon on 2026-12-14 (#28).
 
 **Decision.**
 - `dashboards/build.py` generates the two dashboards ("naip: overview", "naip: workload detail") as JSON from

@@ -433,7 +433,20 @@ def test_raw_prices_from_tokens_when_provider_reports_no_charge():
 
     usage = SimpleNamespace(input_tokens=1_000_000, output_tokens=0, cache_read_input_tokens=0,
                             cache_creation_input_tokens=0)
+    from naip.cost import pricing
+
+    price = pricing.price_for("claude-opus-5-5")
     r = Raw("x", None, "ok", "end_turn", usage, "claude-opus-5-5")
-    assert r.cost_usd and r.cost_usd > 0 and r.extra["cost_source"] == "price_table"
+    # 1M input tokens cost exactly the table's per-million input rate.
+    assert r.cost_usd == pytest.approx(price.input) and r.extra["cost_source"] == "price_table"
     assert Raw("x", None, "ok", "stop", usage, "claude-opus-5-5", cost_usd=0.5).cost_usd == 0.5
     assert Raw("x", None, "ok", "stop", usage, "llama3:8b").cost_usd is None
+
+
+def test_anthropic_call_result_carries_table_cost():
+    from naip.cost import pricing
+
+    price = pricing.price_for("claude-opus-5-5")
+    llm, _ = make([amsg()])           # usage: 1000 input, 100 output, no cache
+    r = llm.call("x", prompt="p")
+    assert r.cost_usd == pytest.approx((1000 * price.input + 100 * price.output) / 1_000_000)
