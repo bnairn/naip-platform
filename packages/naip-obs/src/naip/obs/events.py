@@ -89,7 +89,7 @@ def emit(event: str, **fields: Any) -> None:
         log.debug("naip.obs: event emit failed", exc_info=True)
 
 
-def record_request(route: str, method: str, status_code: int, seconds: float) -> None:
+def record_request(route: str, method: str, status_code: int, seconds: float, request_id: str | None = None) -> None:
     """An HTTP request. Pass the route *template* (e.g. "/conversations/{id}"), never the raw path."""
     emit("http", route=route, method=method, status_code=int(status_code),
-         status="error" if status_code >= 500 else "ok", duration_s=round(seconds, 4))
+         status="error" if status_code >= 500 else "ok", duration_s=round(seconds, 4), request_id=request_id)

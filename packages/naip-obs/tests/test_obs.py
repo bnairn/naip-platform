@@ -141,12 +141,13 @@ def test_events_carry_run_llm_tool_and_http_without_content(monkeypatch):
         with run.llm("claude-sonnet-5-5", purpose="prep draft") as call:
             call.input("SECRET PROMPT")
             call.record_usage({"input_tokens": 1000, "output_tokens": 200})
-    events.record_request("/conversations/{id}", "GET", 200, 0.05)
+    events.record_request("/conversations/{id}", "GET", 200, 0.05, request_id="req-1")
     events.flush()
 
     recs = [r.log_record if hasattr(r, "log_record") else r for r in mem.get_finished_logs()]
     by = {dict(r.attributes)["event"]: dict(r.attributes) for r in recs}
     assert set(by) == {"run", "tool", "llm", "http"}
+    assert by["http"]["request_id"] == "req-1"
     llm = by["llm"]
     assert llm["workload"] == "chief-of-staff" and llm["component"] == "cos-prep"
     assert llm["model"] == "claude-sonnet-5-5" and llm["tokens_in"] == 1000 and llm["cost_usd"] > 0
