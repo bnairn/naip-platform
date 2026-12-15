@@ -43,9 +43,8 @@ Every package:
 - is versioned on its own. The version is in `pyproject.toml` and repeated as `__version__` in the package's
   `__init__.py`.
 
-Versions on `main` (each has a tag, and all but naip-evals are on PyPI, NP-0017): naip-obs 0.6.0, naip-cost
-0.3.0, naip-config 0.1.1, naip-llm 0.3.0, naip-alerts 0.2.0, naip-neo4j 0.1.1 and naip-evals 0.1.0 (its first
-PyPI release is 0.1.1).
+Versions on `main` (each has a tag and is on PyPI, NP-0017): naip-obs 0.6.0, naip-cost 0.3.0, naip-config
+0.1.1, naip-llm 0.3.0, naip-alerts 0.2.0, naip-neo4j 0.1.1 and naip-evals 0.1.1.
 
 ## Packages
 

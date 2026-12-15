@@ -1,5 +1,8 @@
 # naip-evals changelog
 
+## 0.1.1 (2026-12-15)
+- Published to PyPI (NP-0017), with package metadata: README, MIT license, source and changelog links. No code change.
+
 ## 0.1.0 (2026-12-13)
 - `EvalCase` / `EvalSuite` / `run_suite` / `run_suite_async`: sync and async targets, recorded responses,
   tag filters, fail-fast. Target exceptions become failed cases. `SuiteReport.assert_passed()` raises

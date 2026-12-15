@@ -1,6 +1,6 @@
 [project]
 name = "naip-evals"
-version = "0.1.0"
+version = "0.1.1"
 description = "Regression and policy checks for Nairn AI Projects: prompt cache, routing, cost, latency and output assertions for CI"
 requires-python = ">=3.11"
 readme = "README.md"
