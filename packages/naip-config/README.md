@@ -5,7 +5,7 @@ pydantic-settings classes for apps are an extra. It never fetches secrets: they 
 variables, as they do now.
 
 ```bash
-uv add "naip-config[settings] @ https://github.com/bnairn/naip-platform/archive/refs/tags/naip-config-v0.1.0.tar.gz#subdirectory=packages/naip-config"
+uv add "naip-config[settings]>=0.1.1,<0.2"
 ```
 
 Drop `[settings]` if you only need the core.

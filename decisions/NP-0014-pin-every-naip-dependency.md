@@ -1,5 +1,9 @@
 # NP-0014: Apps pin every naip package they install; propagation adds missing pins
 
+> **Superseded 2026-12-15 by [NP-0019](NP-0019-apps-require-pypi-ranges.md).** The apps install from PyPI,
+> which resolves naip dependencies like any other, so `add_missing_pins` was removed (naip-platform#50). The
+> `scripts/verify.py` check that every `naip-*` requirement names a workspace package stays.
+
 **Status:** Accepted (2026-12-14, Bryan merged naip-platform#35). He asked for it the same day.
 
 **Context.** The apps install naip packages from tag archives (NP-0003), and none of them are on PyPI (checked

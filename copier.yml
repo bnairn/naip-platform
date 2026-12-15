@@ -57,10 +57,11 @@ alerts:
   help: "Install naip-alerts: ntfy/Slack pages, quiet hours, JSONL history, and a dead-man's-switch heartbeat."
   default: true
 
-# Pinned platform versions (bump here when naip-platform releases).
-naip_obs: {type: str, default: "0.5.0", when: false}
-naip_cost: {type: str, default: "0.2.0", when: false}
-naip_llm: {type: str, default: "0.2.3", when: false}
-naip_evals: {type: str, default: "0.1.0", when: false}
-naip_alerts: {type: str, default: "0.1.0", when: false}
-naip_config: {type: str, default: "0.1.0", when: false}
+# Platform versions on PyPI (bump here when naip-platform releases). The app requires each one up to the
+# next breaking version: naip_obs "0.6.0" gives "naip-obs>=0.6.0,<0.7".
+naip_obs: {type: str, default: "0.6.0", when: false}
+naip_cost: {type: str, default: "0.3.0", when: false}
+naip_llm: {type: str, default: "0.3.0", when: false}
+naip_evals: {type: str, default: "0.1.1", when: false}
+naip_alerts: {type: str, default: "0.2.0", when: false}
+naip_config: {type: str, default: "0.1.1", when: false}

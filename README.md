@@ -5,22 +5,27 @@ versioned packages. New packages are specified in issues labelled `enhancement`.
 
 | Package | What | Version |
 |---|---|---|
-| [`naip-obs`](packages/naip-obs) | Structured logs, OpenTelemetry traces, LLM spans with tokens and cost; Langfuse via OTLP | 0.5.0 |
-| [`naip-cost`](packages/naip-cost) | The one dated price table, usage normalisation, cost ledger with attribution, budget guard | 0.2.0 |
-| [`naip-llm`](packages/naip-llm) | One client for every app: Anthropic or OpenRouter/OpenAI, fallbacks, guardrails, cost | 0.2.3 |
-| [`naip-evals`](packages/naip-evals) | CI regression checks: prompt cache, routing, cost, latency, tools, output | 0.1.0 |
-| [`naip-alerts`](packages/naip-alerts) | ntfy and Slack pages, quiet hours, JSONL history, dead-man's-switch heartbeats | 0.1.0 |
-| [`naip-config`](packages/naip-config) | Typed environment readers, one error for every missing variable, redaction, the canonical variable names; pydantic-settings blocks for apps | 0.1.0 |
-| [`naip-neo4j`](packages/naip-neo4j) | One Neo4j driver wrapper, sync and async: Aura-safe defaults, bounded retries, `read`/`write`/`batch`, JSON-safe values | 0.1.0 |
+| [`naip-obs`](packages/naip-obs) | Structured logs, OpenTelemetry traces, LLM spans with tokens and cost; Langfuse via OTLP | 0.6.0 |
+| [`naip-cost`](packages/naip-cost) | The one dated price table, usage normalisation, cost ledger with attribution, budget guard | 0.3.0 |
+| [`naip-llm`](packages/naip-llm) | One client for every app: Anthropic or OpenRouter/OpenAI, fallbacks, guardrails, cost | 0.3.0 |
+| [`naip-evals`](packages/naip-evals) | CI regression checks: prompt cache, routing, cost, latency, tools, output | 0.1.1 |
+| [`naip-alerts`](packages/naip-alerts) | ntfy and Slack pages, quiet hours, JSONL history, dead-man's-switch heartbeats | 0.2.0 |
+| [`naip-config`](packages/naip-config) | Typed environment readers, one error for every missing variable, redaction, the canonical variable names; pydantic-settings blocks for apps | 0.1.1 |
+| [`naip-neo4j`](packages/naip-neo4j) | One Neo4j driver wrapper, sync and async: Aura-safe defaults, bounded retries, `read`/`write`/`batch`, JSON-safe values | 0.1.1 |
 
 ## Install in an app
 
-Pin tags (no git needed in the image). Install naip-cost alongside naip-obs to get cost on LLM spans:
+The packages are on PyPI ([NP-0017](decisions/NP-0017-publish-to-pypi.md)). Require each one up to its next
+breaking version; `uv.lock` pins the exact one. Install naip-cost alongside naip-obs to get cost on LLM spans:
 
 ```
-naip-obs @ https://github.com/bnairn/naip-platform/archive/refs/tags/naip-obs-v0.5.0.tar.gz#subdirectory=packages/naip-obs
-naip-cost @ https://github.com/bnairn/naip-platform/archive/refs/tags/naip-cost-v0.2.0.tar.gz#subdirectory=packages/naip-cost
+naip-obs>=0.6.0,<0.7
+naip-cost>=0.3.0,<0.4
 ```
+
+With uv's `exclude-newer` cooldown (NP-0004), exempt the naip packages so a release locks the same day:
+`[tool.uv] exclude-newer-package = { naip-obs = false, naip-cost = false, ... }`, one entry per naip package
+the app installs, directly or not. Apps in `releases/consumers.json` get a PR moving these ranges on each release.
 
 ## naip-obs in 30 seconds
 
@@ -108,19 +113,19 @@ Policy: work apps call Anthropic directly; personal apps and non-Anthropic model
 per-app key that has its own spending limit. Errors: `TruncatedResponse`, `Refused`, `InvalidOutput`,
 `ModelUnavailable` (all `LLMError`); `naip.cost.BudgetExceeded` when a budget guard is set.
 
-Install in an app (pin the runtime tags, and naip-evals in the dev group):
+Install in an app from PyPI (the runtime packages, and naip-evals in the dev group):
 
 ```
-naip-obs  @ https://github.com/bnairn/naip-platform/archive/refs/tags/naip-obs-v0.5.0.tar.gz#subdirectory=packages/naip-obs
-naip-cost @ https://github.com/bnairn/naip-platform/archive/refs/tags/naip-cost-v0.2.0.tar.gz#subdirectory=packages/naip-cost
-naip-llm  @ https://github.com/bnairn/naip-platform/archive/refs/tags/naip-llm-v0.2.3.tar.gz#subdirectory=packages/naip-llm
-naip-evals @ https://github.com/bnairn/naip-platform/archive/refs/tags/naip-evals-v0.1.0.tar.gz#subdirectory=packages/naip-evals
-naip-alerts @ https://github.com/bnairn/naip-platform/archive/refs/tags/naip-alerts-v0.1.0.tar.gz#subdirectory=packages/naip-alerts
-naip-config[settings] @ https://github.com/bnairn/naip-platform/archive/refs/tags/naip-config-v0.1.0.tar.gz#subdirectory=packages/naip-config
-naip-neo4j @ https://github.com/bnairn/naip-platform/archive/refs/tags/naip-neo4j-v0.1.0.tar.gz#subdirectory=packages/naip-neo4j
+naip-obs>=0.6.0,<0.7
+naip-cost>=0.3.0,<0.4
+naip-llm>=0.3.0,<0.4
+naip-evals>=0.1.1,<0.2
+naip-alerts>=0.2.0,<0.3
+naip-config[settings]>=0.1.1,<0.2
+naip-neo4j>=0.1.1,<0.2
 ```
 
-An app that installs naip-neo4j lists naip-config next to it (naip-neo4j depends on it, and nothing is on PyPI).
+List only what the app imports: PyPI brings in the naip packages these depend on (naip-config, for most).
 
 ## naip-neo4j: one Neo4j client
 
@@ -186,7 +191,7 @@ app pulls later template changes.
 ## Releasing
 
 Merging a package version bump to `main` tags `<pkg>-v<version>`, publishes a GitHub Release from that
-package's changelog, and opens a pin-bump PR on each downstream app. Propagation mints a short-lived
+package's changelog, uploads it to PyPI, and opens a PR on each downstream app that moves its version range. Propagation mints a short-lived
 GitHub App token from `NAIP_APP_ID` and `NAIP_APP_PRIVATE_KEY`; until both are set, tagging still runs
 and the pin job logs a notice and skips.
 Details: [docs/RELEASING.md](docs/RELEASING.md).

@@ -1,3 +1,9 @@
+{#- naip pins: "naip-obs>=0.6.0,<0.7", this version up to the next breaking one (0.x breaks on the minor).
+    scripts/release.py's version_range() writes the same ranges when it bumps an app. -#}
+{%- macro naip(v) -%}
+{%- set p = v.split('.') -%}
+>={{ v }},<{% if p[0] == '0' %}0.{{ p[1] | int + 1 }}{% else %}{{ p[0] | int + 1 }}{% endif %}
+{%- endmacro -%}
 [project]
 name = "{{ app_slug }}"
 version = "0.1.0"
@@ -6,13 +12,14 @@ requires-python = ">=3.13"
 dependencies = [
     "fastapi>=0.115",
     "uvicorn>=0.30",
-    # naip platform: settings, logs/traces/health+cost events, price table + budgets, one way to call a model.
-    "naip-config[settings] @ https://github.com/bnairn/naip-platform/archive/refs/tags/naip-config-v{{ naip_config }}.tar.gz#subdirectory=packages/naip-config",
-    "naip-obs @ https://github.com/bnairn/naip-platform/archive/refs/tags/naip-obs-v{{ naip_obs }}.tar.gz#subdirectory=packages/naip-obs",
-    "naip-cost @ https://github.com/bnairn/naip-platform/archive/refs/tags/naip-cost-v{{ naip_cost }}.tar.gz#subdirectory=packages/naip-cost",
-    "naip-llm{% if kind == 'personal' %}[openai]{% endif %} @ https://github.com/bnairn/naip-platform/archive/refs/tags/naip-llm-v{{ naip_llm }}.tar.gz#subdirectory=packages/naip-llm",
+    # naip platform, from PyPI: settings, logs/traces/health+cost events, price table + budgets, one way to call
+    # a model. Once the app is in naip-platform's releases/consumers.json, each release opens a PR moving these.
+    "naip-config[settings]{{ naip(naip_config) }}",
+    "naip-obs{{ naip(naip_obs) }}",
+    "naip-cost{{ naip(naip_cost) }}",
+    "naip-llm{% if kind == 'personal' %}[openai]{% endif %}{{ naip(naip_llm) }}",
 {% if alerts %}
-    "naip-alerts @ https://github.com/bnairn/naip-platform/archive/refs/tags/naip-alerts-v{{ naip_alerts }}.tar.gz#subdirectory=packages/naip-alerts",
+    "naip-alerts{{ naip(naip_alerts) }}",
 {% endif %}
 ]
 
@@ -22,7 +29,7 @@ dev = [
     "ruff>=0.8",
     "httpx>=0.27",
 {% if evals %}
-    "naip-evals @ https://github.com/bnairn/naip-platform/archive/refs/tags/naip-evals-v{{ naip_evals }}.tar.gz#subdirectory=packages/naip-evals",
+    "naip-evals{{ naip(naip_evals) }}",
 {% endif %}
 ]
 
@@ -33,12 +40,11 @@ build-backend = "hatchling.build"
 [tool.hatch.build.targets.wheel]
 packages = ["src/{{ package }}"]
 
-[tool.hatch.metadata]
-allow-direct-references = true  # naip-* are pinned to tagged GitHub archives
-
 [tool.uv]
-# Supply-chain cooldown: don't resolve package versions published in the last 7 days.
+# Supply-chain cooldown: don't resolve package versions published in the last 7 days (NP-0004).
 exclude-newer = "7 days"
+# Except the naip packages: they're Bryan's own, and a release's bump PR should lock it the same day.
+exclude-newer-package = { naip-config = false, naip-obs = false, naip-cost = false, naip-llm = false, naip-alerts = false, naip-evals = false }
 
 [tool.ruff]
 line-length = 120

@@ -41,7 +41,8 @@ Older tags stay on GitHub only.
   and GitHub Release still go out; re-run the job after adding the publisher).
 - Apps can move from URL pins to normal version requirements (`naip-obs>=0.6,<0.7`, with `uv.lock` pinning the
   exact version). That migration, and simplifying `propagate-pins.yml` once no app uses URL pins, is a
-  follow-up issue, done app by app. Until then URL pins keep working unchanged.
+  follow-up issue, done app by app. Until then URL pins keep working unchanged. (Done 2026-12-15 in
+  naip-platform#50: all five apps and the template use ranges, and propagation dropped URL pins; NP-0019.)
 - Rejected: a private index (Google Artifact Registry) would need credentials on every machine that installs,
   including Cloud Build, the VPS and local machines, for no benefit, since the code is already public.
   Rejected: placeholder 0.0.0 packages only reserve the names; publishing does that and also removes the URL

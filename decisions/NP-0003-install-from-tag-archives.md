@@ -1,5 +1,9 @@
 # NP-0003: Apps install from tagged GitHub archives, not PyPI
 
+> **Superseded 2026-12-15 by [NP-0019](NP-0019-apps-require-pypi-ranges.md).** The packages are on PyPI
+> (NP-0017), every app requires them as version ranges, the template generates ranges, and
+> `scripts/release.py` no longer rewrites URL pins (naip-platform#50).
+
 **Status:** Accepted. **Date:** 2026-12-10 (7443dae, README "Install in an app").
 
 **Context.** The apps need a pinned, reproducible way to install a package from this repo.
