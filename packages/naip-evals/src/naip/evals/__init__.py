@@ -47,4 +47,4 @@ __all__ = ["CacheControlPreserved", "CallView", "CapturedCall", "CaseResult", "C
            "MaxCostUsd", "MaxLatencyMs", "MaxTokens", "ModelAllowed", "ModelForbidden", "NoPayloadLeakage",
            "NotContains", "Observation", "Recording", "RecordingBackend", "RecordingClient", "SuiteReport",
            "TokenTotals", "ToolCall", "ToolCalled", "ToolNotCalled", "ValidJson", "run_suite", "run_suite_async"]
-__version__ = "0.1.0"
+__version__ = "0.1.1"
