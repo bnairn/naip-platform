@@ -1,6 +1,7 @@
 # naip-alerts changelog
 
-## Unreleased
+## 0.2.0 (2026-12-15)
+- Published to PyPI (NP-0017), with package metadata: README, MIT license, source and changelog links.
 - `AlertManager.from_env()` and `HeartbeatClient.from_env()` read every variable through naip-config
   (`naip.config.env_str` and the `names` constants). New dependency: `naip-config>=0.1.0`, whose core is
   standard library only, so naip-alerts still installs no third-party package. No behaviour change: values

@@ -1,6 +1,7 @@
 # Changelog
 
-## Unreleased
+## 0.3.0 (2026-12-15)
+- Published to PyPI (NP-0017), with package metadata: README, MIT license, source and changelog links.
 - `LLM.from_env()` and the OpenRouter backend read every variable through naip-config (`env_str`, `env_int`,
   `env_float`, `env_list` and the `names` constants). New dependency: `naip-config>=0.1.0`. Same variable
   names and defaults.

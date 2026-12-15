@@ -695,7 +695,7 @@ wheels = [
 
 [[package]]
 name = "naip-alerts"
-version = "0.1.0"
+version = "0.2.0"
 source = { editable = "packages/naip-alerts" }
 dependencies = [
     { name = "naip-config" },
@@ -733,7 +733,7 @@ provides-extras = ["llm"]
 
 [[package]]
 name = "naip-llm"
-version = "0.2.3"
+version = "0.3.0"
 source = { editable = "packages/naip-llm" }
 dependencies = [
     { name = "anthropic" },
@@ -761,7 +761,7 @@ provides-extras = ["openai"]
 
 [[package]]
 name = "naip-neo4j"
-version = "0.1.0"
+version = "0.1.1"
 source = { editable = "packages/naip-neo4j" }
 dependencies = [
     { name = "naip-config" },

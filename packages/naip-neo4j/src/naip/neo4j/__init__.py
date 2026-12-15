@@ -28,7 +28,7 @@ from naip.neo4j._json import jsonable
 from naip.neo4j.aio import AsyncNeo4j, aclose_all, get_async_client
 from naip.neo4j.client import Neo4j, close_all, get_client
 
-__version__ = "0.1.0"
+__version__ = "0.1.1"
 
 __all__ = ["CONNECTION_ACQUISITION_TIMEOUT_S", "LIVENESS_CHECK_TIMEOUT_S", "MAX_CONNECTION_LIFETIME_S",
            "MAX_TRANSACTION_RETRY_TIME_S", "RETRYABLE_ERRORS", "AsyncNeo4j", "Neo4j", "aclose_all", "close_all",
