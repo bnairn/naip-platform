@@ -28,4 +28,4 @@ __all__ = ["Alert", "AlertManager", "AlertRecord", "Channel", "CompositeChannel"
            "DeliveryResult", "HeartbeatClient", "HeartbeatResult", "HistoryStore", "InMemoryHistoryStore",
            "JsonlHistoryStore", "MemoryChannel", "NtfyChannel", "QuietHours", "Route", "SendResult", "Severity",
            "SlackWebhookChannel"]
-__version__ = "0.1.0"
+__version__ = "0.2.0"

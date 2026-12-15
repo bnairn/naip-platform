@@ -1,5 +1,8 @@
 # naip-neo4j changelog
 
+## 0.1.1 (2026-12-15)
+- Published to PyPI (NP-0017), with package metadata: README, MIT license, source and changelog links. No code change.
+
 ## 0.1.0 (2026-12-15)
 - New package (#33): one Neo4j driver wrapper for the apps, sync (`Neo4j`, `get_client()`, `close_all()`)
   and async (`AsyncNeo4j`, `get_async_client()`, `aclose_all()`). Depends on `neo4j>=5.20` and
