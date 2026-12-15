@@ -62,9 +62,10 @@ Driver defaults for Aura (each is a keyword argument; any other driver option pa
 client.run_retryable(lambda s: s.run("MERGE (p:Person {id: $id})", id="a1").consume())
 ```
 
-`run_retryable(work, attempts=3, base_delay=1.0, max_delay=10.0)` retries on `SessionExpired`,
-`ServiceUnavailable` and `TransientError` only, closing the driver between attempts so a dead pooled
-connection isn't handed back. A syntax error or constraint violation raises at once. `work` must be
+`run_retryable(work, attempts=3, base_delay=1.0, max_delay=10.0, reconnect=False)` retries on
+`SessionExpired`, `ServiceUnavailable` and `TransientError` only, with a fresh session each time.
+`reconnect=True` also closes and reopens the driver between attempts (workgraph's old behaviour); use it only
+in a single-threaded job, because closing a shared driver breaks every other thread's query in flight. A syntax error or constraint violation raises at once. `work` must be
 idempotent (`MERGE`, not appends or increments): a retry runs it again from the start. Sync only in 0.1.0.
 
 ## JSON

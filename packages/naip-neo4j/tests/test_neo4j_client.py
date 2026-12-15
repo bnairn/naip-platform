@@ -237,7 +237,21 @@ def test_run_retryable_retries_each_transient_error_then_succeeds(drivers, error
 
     assert c.run_retryable(work) == "ok"
     assert len(calls) == 2
-    # The driver was closed and reopened between attempts, so a dead pooled connection isn't reused.
+    # By default the shared driver stays open: closing it would break other threads' queries.
+    assert len(drivers) == 1 and not drivers[0].closed
+
+
+def test_run_retryable_reconnect_reopens_the_driver(drivers):
+    c = nn.Neo4j()
+    calls: list[Any] = []
+
+    def work(session: Any) -> str:
+        calls.append(session)
+        if len(calls) == 1:
+            raise SessionExpired("gone")
+        return "ok"
+
+    assert c.run_retryable(work, reconnect=True) == "ok"
     assert len(drivers) == 2
     assert drivers[0].closed and not drivers[1].closed
 

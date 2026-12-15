@@ -16,7 +16,8 @@
   `session`; no async `batch` yet.
 - `read`, `write` and `batch` use managed transactions (`execute_query`), which the driver retries.
   `Neo4j.run_retryable(fn)` retries a plain `session.run` block on `SessionExpired`, `ServiceUnavailable` and
-  `TransientError` only (3 attempts, doubling delay capped at 10 s), reopening the driver between attempts.
+  `TransientError` only (3 attempts, doubling delay capped at 10 s), with a fresh session each attempt. `reconnect=True` also reopens
+  the driver between attempts, for single-threaded jobs only.
   Other errors raise at once.
 - `jsonable(value)`: `Node`, `Relationship`, `Path`, `DateTime`, `Date`, `Time`, `Duration`, `Point`, `Record`,
   bytes and nested lists and maps as JSON-safe values.

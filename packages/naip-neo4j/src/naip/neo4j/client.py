@@ -107,13 +107,16 @@ class Neo4j(ClientBase):
         return sent
 
     def run_retryable(self, work: Callable[[Session], T], attempts: int = 3, base_delay: float = 1.0,
-                      max_delay: float = 10.0) -> T:
+                      max_delay: float = 10.0, *, reconnect: bool = False) -> T:
         """``work(session)`` with a fresh session, retried on ``SessionExpired``, ``ServiceUnavailable`` and
         ``TransientError`` only, up to ``attempts`` times in all, with doubling delays capped at ``max_delay``.
 
         For plain ``session.run`` code, which the driver doesn't retry. **``work`` must be idempotent**: a retry
-        runs it again from the start (``MERGE`` is safe; appending or incrementing is not). The driver is
-        closed between attempts so a dead pooled connection isn't handed back. Other errors raise at once.
+        runs it again from the start (``MERGE`` is safe; appending or incrementing is not). Other errors raise
+        at once. Each retry uses a fresh session; the driver drops a connection that failed this way from its
+        pool. ``reconnect=True`` also closes and reopens the whole driver between attempts. Use it only where
+        nothing else shares the client (a single-threaded batch job): closing the driver breaks every query in
+        flight on other threads.
         """
         if attempts < 1:
             raise ValueError("attempts must be at least 1")
@@ -127,7 +130,8 @@ class Neo4j(ClientBase):
                 delay = retry_delay(attempt, base_delay, max_delay)
                 log.warning("naip.neo4j: %s, attempt %d/%d; reconnecting in %.1fs",
                             type(exc).__name__, attempt, attempts, delay)
-                self.close()
+                if reconnect:
+                    self.close()
                 time.sleep(delay)
         raise AssertionError("unreachable")  # pragma: no cover
 

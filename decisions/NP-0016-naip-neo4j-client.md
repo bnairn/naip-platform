@@ -14,8 +14,10 @@ on 2026-09-01, plus a `run_retryable` for its many plain `session.run` calls, wh
 - The driver defaults are workgraph's values (liveness check 30 s, lifetime 900 s, acquisition 60 s, retry
   time 30 s, keep-alive), each an argument.
 - `run_retryable` keeps workgraph's narrow rule: `SessionExpired`, `ServiceUnavailable` and `TransientError`
-  only, a bounded number of attempts, and the driver reopened between attempts. It is a method of the client
-  (no global driver to reset), with the backoff capped at 10 s.
+  only, and a bounded number of attempts. It is a method of the client, with the backoff capped at 10 s.
+  Unlike workgraph, it doesn't close the driver between attempts by default: the client is shared, and in a
+  threaded web service closing it would break every other request's query. `reconnect=True` keeps
+  workgraph's behaviour for single-threaded batch jobs.
 - Spans are naip-obs `step` spans, so they emit no event and the event schema is unchanged. The query is
   recorded with string literals replaced by `'?'` and cut at 200 characters, never with parameter values:
   #33 asked for the query, and NP-0005 keeps user data out of telemetry, which an inline literal could be.
