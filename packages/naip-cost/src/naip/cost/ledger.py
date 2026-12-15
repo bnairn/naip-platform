@@ -70,6 +70,8 @@ class Ledger:
     def entries(self, since: datetime | str | None = None) -> list[Entry]:
         if isinstance(since, str):
             since = datetime.fromisoformat(since if "T" in since else since + "T00:00:00+00:00")
+        if since is not None and since.tzinfo is None:
+            since = since.replace(tzinfo=UTC)  # entries are stamped in UTC; treat a naive bound as UTC too
         with self._lock:
             if self.sink == "memory":
                 rows = list(self._entries)

@@ -33,8 +33,14 @@ _lock = threading.Lock()
 _provider: TracerProvider | None = None
 _settings: ObsSettings | None = None
 
+SINKS = ("none", "stdout", "otlp", "langfuse")
+
 
 def _exporter(s: ObsSettings) -> SpanExporter | None:
+    if s.sink not in SINKS:
+        log.warning("naip.obs: unrecognised NAIP_TRACE_SINK %r (accepted: %s); tracing disabled",
+                    s.sink, ", ".join(SINKS))
+        return None
     if s.sink == "stdout":
         return ConsoleSpanExporter()
     if s.sink in ("langfuse", "otlp"):

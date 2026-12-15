@@ -7,6 +7,11 @@
   the response's `X-Request-ID` header (replacing one the app set). `naip.obs.current_request_id()` returns
   it (`None` outside a request). No new dependency.
 - `record_request()` takes an optional `request_id`.
+- An unrecognised `NAIP_TRACE_SINK` (e.g. a typo) logs one warning naming the value and the accepted ones
+  (`none`, `stdout`, `otlp`, `langfuse`). Tracing stays off, as before, but no longer silently.
+- Tests: a failing `run.tool` (error status, `exception` event, failed run span); sibling tool and llm spans
+  share the run's trace_id and end after they start; `configure()` with an empty environment followed by a run
+  with spans doesn't raise.
 
 ## 0.6.0 (2026-12-15)
 - Published to PyPI (NP-0017), with package metadata: README, MIT license, source and changelog links.
