@@ -1,6 +1,7 @@
 """The one price table (USD per million tokens). Dated: update here, bump the version, every app follows.
 
-Source: Anthropic list prices from the claude-api skill (cached 2026-11-03); OpenAI embedding prices.
+Source: Anthropic list prices from the claude-api skill (cached 2026-11-03); OpenAI chat and embedding list prices.
+OpenAI models have no cache-write charge, and their usage reports none, so the write multipliers never apply.
 Cache tiers: reads default to 0.1x input, 5-minute writes to 1.25x input and 1-hour writes to 2x input,
 unless a model lists its own cache-read rate (newer models price reads separately).
 
@@ -69,6 +70,10 @@ MODEL_PRICES: dict[str, ModelPrice] = {
     "claude-haiku-5-5": ModelPrice(0.10, 0.50, note="up to 100K-token prompts ($0.50/$2.50 beyond)",
                                    long_context=LongContextTier(100_000, 0.50, 2.50)),
     "claude-haiku-4-5": ModelPrice(1.00, 5.00),
+    # OpenAI chat (direct or through OpenRouter as openai/...): OpenAI's list prices, cached input at 0.5x.
+    # The same figures as companion's api/app/middleware.py:109-110; not re-fetched on 2026-12-15 (see #57).
+    "gpt-4o": ModelPrice(2.50, 10.00, 1.25),
+    "gpt-4o-mini": ModelPrice(0.15, 0.60, 0.075),
     # OpenAI embeddings (input only)
     "text-embedding-3-small": ModelPrice(0.02, 0.0),
     "text-embedding-3-large": ModelPrice(0.13, 0.0),
@@ -79,5 +84,14 @@ ALIASES = {"anthropic/claude-opus-5-5": "claude-opus-5-5", "anthropic/claude-son
            "anthropic/claude-haiku-5-5": "claude-haiku-5-5"}
 
 
+# OpenRouter-style "<provider>/<model>" ids resolve to the bare id for these providers.
+PROVIDER_PREFIXES = ("anthropic/", "openai/", "x-ai/")
+
+
 def price_for(model: str) -> ModelPrice | None:
-    return MODEL_PRICES.get(ALIASES.get(model, model))
+    model = ALIASES.get(model, model)
+    for prefix in PROVIDER_PREFIXES:
+        if model.startswith(prefix):
+            model = model[len(prefix):]
+            break
+    return MODEL_PRICES.get(model)

@@ -114,7 +114,8 @@ The one price table, usage normalisation, a ledger and a budget guard. No depend
 - `pricing.py`: `MODEL_PRICES` (USD per million tokens), `PRICES_AS_OF` (`"2026-11-03"`), `ModelPrice`,
   `LongContextTier`, `price_for()`. Cache reads default to 0.1× input, 5-minute writes 1.25×, 1-hour writes 2×,
   unless a model lists its own cache-read rate. A long-context tier (Haiku 5.5 above 100K prompt tokens) reprices
-  the whole call. The module docstring cites the source.
+  the whole call. The module docstring cites the source. `price_for()` also resolves OpenRouter-style
+  `anthropic/`, `openai/` and `x-ai/` ids to the bare id (`PROVIDER_PREFIXES`).
 - `usage.py`: `Usage`, `normalize_usage()` (Anthropic usage including the 5m/1h cache-write split, OpenAI usage
   including cached tokens, or a dict), `compute_cost()`.
 - `ledger.py`: `Ledger` (`memory` or `jsonl` sink) with app/feature/user/run attribution and
