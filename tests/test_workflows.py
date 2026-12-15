@@ -156,7 +156,8 @@ def test_every_inputs_reference_is_declared_on_every_trigger() -> None:
     assert undeclared_inputs(release) == []
     assert "github.event.inputs.dry_run == 'true'" in release
     assert "github.event.inputs.dry_run != 'true'" in release
-    assert release.count("github.event.inputs.dry_run") == 3
+    # The dry-run step, the tag step, propagate and publish.
+    assert release.count("github.event.inputs.dry_run") == 4
 
     triggers = trigger_inputs(parse_workflow(propagate))
     assert set(triggers) == {"workflow_call", "workflow_dispatch"}
@@ -221,11 +222,15 @@ def test_release_permissions_and_propagate_call_pass_static_checks() -> None:
     release = parse_workflow(RELEASE.read_text(encoding="utf-8"))
     propagate = parse_workflow(PROPAGATE.read_text(encoding="utf-8"))
     workflow_perms = permission_map(release["permissions"])
-    assert workflow_perms == {"contents": "write"}
+    assert workflow_perms == {"contents": "write", "id-token": "write"}
 
     jobs = release["jobs"].children
     assert permission_map(jobs["test"].children["permissions"]) == {"contents": "read"}
     assert permission_map(jobs["release"].children["permissions"]) == {"contents": "write"}
+    # Only the PyPI publish job gets an OIDC token, and it can't write to the repo (NP-0017).
+    assert permission_map(jobs["publish"].children["permissions"]) == {"contents": "read", "id-token": "write"}
+    for name in ("test", "release"):
+        assert "id-token" not in permission_map(jobs[name].children["permissions"]), name
     for name, job in jobs.items():
         job_perms = permission_map(job.children.get("permissions"))
         effective = workflow_perms if job_perms is None else job_perms

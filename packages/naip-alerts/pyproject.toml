@@ -3,7 +3,13 @@ name = "naip-alerts"
 version = "0.1.0"
 description = "Alerting for Nairn AI Projects: ntfy and Slack delivery, dedupe, quiet hours, JSONL history, and a dead-man's-switch heartbeat"
 requires-python = ">=3.11"
+readme = "README.md"
+license = "MIT"
 dependencies = ["naip-config>=0.1.0"]
+
+[project.urls]
+Source = "https://github.com/bnairn/naip-platform/tree/main/packages/naip-alerts"
+Changelog = "https://github.com/bnairn/naip-platform/blob/main/packages/naip-alerts/CHANGELOG.md"
 
 [build-system]
 requires = ["hatchling"]

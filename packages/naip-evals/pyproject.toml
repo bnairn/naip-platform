@@ -3,12 +3,18 @@ name = "naip-evals"
 version = "0.1.0"
 description = "Regression and policy checks for Nairn AI Projects: prompt cache, routing, cost, latency and output assertions for CI"
 requires-python = ">=3.11"
+readme = "README.md"
+license = "MIT"
 dependencies = []
 
 [project.optional-dependencies]
 # Plug in a naip-llm judge: install naip-llm alongside (pinned to a naip-platform tag in the app).
 # The harness never calls a model unless the app passes one.
 llm = []
+
+[project.urls]
+Source = "https://github.com/bnairn/naip-platform/tree/main/packages/naip-evals"
+Changelog = "https://github.com/bnairn/naip-platform/blob/main/packages/naip-evals/CHANGELOG.md"
 
 [build-system]
 requires = ["hatchling"]

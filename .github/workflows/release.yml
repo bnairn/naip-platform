@@ -1,5 +1,6 @@
-# Tag each packages/naip-* version that is not already tagged, then publish a GitHub
-# Release from that package's changelog. Tests run first: a broken commit is never tagged.
+# Tag each packages/naip-* version that is not already tagged, publish a GitHub Release from
+# that package's changelog, then publish the package to PyPI (NP-0017). Tests run first: a
+# broken commit is never tagged.
 # Downstream pin PRs are propagate-pins.yml. Without NAIP_APP_ID and
 # NAIP_APP_PRIVATE_KEY that job logs a notice and skips; the tags and GitHub
 # Releases still go out.
@@ -18,9 +19,11 @@ on:
         default: false
 
 # Job permissions cannot be broader than this. The release job needs contents: write
-# to push tags and publish GitHub Releases; other jobs narrow it back to read.
+# to push tags and publish GitHub Releases; publish needs id-token: write for PyPI Trusted
+# Publishing (OIDC, no stored token). Every job sets its own narrower permissions.
 permissions:
   contents: write
+  id-token: write
 
 concurrency:
   group: release-${{ github.repository }}
@@ -79,3 +82,32 @@ jobs:
     secrets:
       NAIP_APP_ID: ${{ secrets.NAIP_APP_ID }}
       NAIP_APP_PRIVATE_KEY: ${{ secrets.NAIP_APP_PRIVATE_KEY }}
+
+  # PyPI Trusted Publishing (NP-0017): each PyPI project trusts this workflow file in its own environment,
+  # pypi-<package>, so no PyPI token is stored anywhere and one package's job can't upload another. Each package is built from its own tag, never from main, so the upload
+  # matches the GitHub Release exactly. skip-existing makes a re-run safe.
+  publish:
+    needs: release
+    if: needs.release.outputs.has_releases == 'true' && github.event.inputs.dry_run != 'true'
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi-${{ matrix.release.package }}
+    permissions:
+      contents: read
+      id-token: write
+    strategy:
+      fail-fast: false
+      matrix:
+        release: ${{ fromJSON(needs.release.outputs.releases) }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+        with:
+          ref: ${{ matrix.release.tag }}
+      - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86  # v5
+      - name: Build the sdist and wheel from the tag
+        env:
+          PACKAGE: ${{ matrix.release.package }}
+        run: uv build --package "$PACKAGE" --out-dir dist
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086  # v1.14.3
+        with:
+          skip-existing: true

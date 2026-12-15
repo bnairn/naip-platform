@@ -3,6 +3,8 @@ name = "naip-obs"
 version = "0.5.0"
 description = "Observability for Nairn AI Projects: structured logs, OpenTelemetry traces, LLM spans with usage and cost (Langfuse via OTLP)"
 requires-python = ">=3.11"
+readme = "README.md"
+license = "MIT"
 dependencies = [
     "naip-config>=0.1.0",
     "opentelemetry-api>=1.40",
@@ -13,6 +15,10 @@ dependencies = [
 [project.optional-dependencies]
 # Cost on LLM spans: install naip-cost alongside (pinned to a naip-platform tag in the app).
 cost = []
+
+[project.urls]
+Source = "https://github.com/bnairn/naip-platform/tree/main/packages/naip-obs"
+Changelog = "https://github.com/bnairn/naip-platform/blob/main/packages/naip-obs/CHANGELOG.md"
 
 [build-system]
 requires = ["hatchling"]

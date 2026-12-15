@@ -29,3 +29,4 @@ rewriting it.
 | [NP-0014](NP-0014-pin-every-naip-dependency.md) | Apps pin every naip package they install; propagation adds missing pins | 2026-12-14 |
 | [NP-0015](NP-0015-uptime-probe-on-agents-vm.md) | Uptime probes run from the naip-agents VM; GitHub's cron is the backstop | 2026-12-14 |
 | [NP-0016](NP-0016-naip-neo4j-client.md) | One Neo4j client: managed transactions, narrow retries, step spans with masked queries | 2026-12-15 |
+| [NP-0017](NP-0017-publish-to-pypi.md) | Publish the naip packages to PyPI with Trusted Publishing | 2026-12-15 |
