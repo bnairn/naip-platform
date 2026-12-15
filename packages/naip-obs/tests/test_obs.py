@@ -175,3 +175,71 @@ def test_failed_run_event_has_error_status(monkeypatch):
     run = next(dict((r.log_record if hasattr(r, "log_record") else r).attributes) for r in mem.get_finished_logs())
     assert run["status"] == "error" and run["error_type"] == "ValueError"
     monkeypatch.setattr(events, "_provider", None)
+
+
+def test_unrecognised_trace_sink_warns_once_and_disables_tracing(caplog):
+    with caplog.at_level(logging.WARNING, logger="naip.obs"):
+        assert tracing._exporter(settings(sink="langfsue")) is None
+    warnings = [r.getMessage() for r in caplog.records if r.levelno == logging.WARNING]
+    assert len(warnings) == 1
+    assert "'langfsue'" in warnings[0] and "none, stdout, otlp, langfuse" in warnings[0]
+    caplog.clear()
+    with caplog.at_level(logging.WARNING, logger="naip.obs"):
+        assert tracing._exporter(settings(sink="none")) is None
+    assert not caplog.records
+
+
+def test_tool_error_marks_the_tool_span_records_the_exception_and_fails_the_run(spans):
+    with pytest.raises(KeyError), RunContext("job") as run, run.tool("lookup"):
+        raise KeyError("missing")
+    s = by_name(spans)
+    tool, root = s["lookup"], s["job"]
+    assert tool.status.status_code.name == "ERROR" and tool.status.description == "KeyError"
+    assert tool.attributes["langfuse.observation.level"] == "ERROR"
+    exc = [e for e in tool.events if e.name == "exception"]
+    assert len(exc) == 1 and exc[0].attributes["exception.type"] == "KeyError"
+    assert root.status.status_code.name == "ERROR" and root.status.description == "KeyError"
+    assert any(e.name == "exception" for e in root.events)
+    assert tool.parent.span_id == root.context.span_id
+
+
+def test_sibling_spans_share_the_run_trace_and_end_after_they_start(spans):
+    with RunContext("job") as run:
+        with run.tool("search"):
+            pass
+        with run.llm("claude-sonnet-5-5", purpose="answer") as call:
+            call.record_usage({"input_tokens": 10, "output_tokens": 2})
+        with run.tool("save"):
+            pass
+    finished = spans.get_finished_spans()
+    s = by_name(spans)
+    assert set(s) == {"job", "search", "answer", "save"}
+    assert {sp.context.trace_id for sp in finished} == {s["job"].context.trace_id}
+    for name in ("search", "answer", "save"):
+        assert s[name].parent.span_id == s["job"].context.span_id
+    assert all(sp.end_time >= sp.start_time for sp in finished)
+    assert s["search"].end_time <= s["answer"].start_time <= s["answer"].end_time <= s["save"].start_time
+
+
+def test_configure_with_an_empty_environment_then_a_run_never_raises(monkeypatch):
+    from naip.config import names
+    from naip.obs import events
+
+    for name in names.ALL_NAMES:
+        monkeypatch.delenv(name, raising=False)
+    root = logging.getLogger()
+    handlers, level = list(root.handlers), root.level
+    monkeypatch.setattr(tracing, "_settings", None)
+    monkeypatch.setattr(tracing, "_provider", None)
+    monkeypatch.setattr(events, "_provider", None)
+    try:
+        s = tracing.configure()
+        assert (s.sink, s.service, s.environment) == ("none", "app", "local")
+        with RunContext("job", user="bryan") as run, run.tool("lookup", n=1) as t:
+            t.input("text")
+            with run.step("parse"), run.llm("claude-sonnet-5-5", purpose="answer") as call:
+                assert call.record_usage({"input_tokens": 10, "output_tokens": 2}) > 0
+        tracing.flush()
+    finally:
+        root.handlers[:] = handlers
+        root.setLevel(level)

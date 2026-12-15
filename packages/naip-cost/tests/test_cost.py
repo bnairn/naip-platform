@@ -1,6 +1,8 @@
 """naip-cost acceptance criteria (platform-prds/PRD-cost-meter.md section 7). No network."""
 
+import json
 import logging
+from dataclasses import asdict
 from datetime import UTC, datetime
 from types import SimpleNamespace
 
@@ -120,3 +122,19 @@ def test_budget_windows_ignore_older_spend():
     e = led.record("claude-opus-5-5", {"input_tokens": 2_000_000})
     e.ts = datetime(2026, 1, 1, tzinfo=UTC).isoformat()          # old spend
     led.budget(daily_usd=1.0, monthly_usd=1.0).check(now=datetime(2026, 12, 11, 12, tzinfo=UTC))
+
+
+def test_naive_since_is_treated_as_utc(tmp_path):
+    for sink in ("memory", "jsonl"):
+        led = Ledger(sink=sink, path=tmp_path / f"{sink}.jsonl")
+        old, new = (led.record("claude-opus-5-5", {"input_tokens": 1_000_000}) for _ in range(2))
+        old.ts = datetime(2026, 1, 1, 23, 30, tzinfo=UTC).isoformat()
+        if sink == "memory":
+            new.ts = datetime(2026, 1, 2, 0, 30, tzinfo=UTC).isoformat()
+        else:
+            led.path.write_text("".join(json.dumps({**asdict(e), "ts": ts}) + "\n" for e, ts in (
+                (old, old.ts), (new, datetime(2026, 1, 2, 0, 30, tzinfo=UTC).isoformat()))))
+        assert len(led.entries(since=datetime(2026, 1, 2))) == 1                # naive: midnight UTC
+        assert len(led.entries(since="2026-01-02T00:00:00")) == 1             # naive ISO string too
+        assert led.spent(since=datetime(2026, 1, 1, 23)) == pytest.approx(8.0)
+        led.budget(daily_usd=5.0).check(now=datetime(2026, 1, 3, 12))          # naive now: no TypeError

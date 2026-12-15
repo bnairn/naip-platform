@@ -6,6 +6,11 @@
   charge.
 - `price_for()` resolves `anthropic/`, `openai/` and `x-ai/` prefixed ids (OpenRouter's form) to the bare id
   for every model, not only the three listed in `ALIASES`.
+- Fix: `Ledger.entries()`, `spent()` and `summary()` raised `TypeError` for a timezone-naive `since`
+  (a `datetime` or an ISO string with a time and no offset), and so did `BudgetGuard.check(now=...)` with a
+  naive `now`. A naive bound is now read as UTC, like the entries' timestamps.
+- README: `compute_cost()`'s token keywords are `input_tokens`/`output_tokens` (and the cache fields), with
+  no `in_tokens`/`out_tokens` aliases.
 
 ## 0.3.0 (2026-12-15)
 - Published to PyPI (NP-0017), with package metadata: README, MIT license, source and changelog links.
