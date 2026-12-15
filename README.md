@@ -54,6 +54,9 @@ with ledger.budget(daily_usd=10, on_soft=warn):             # BudgetExceeded at 
     resp = client.messages.create(...)
 ```
 
+The ledger and its budget are per process: each instance enforces its own cap. There is no shared (Postgres)
+sink until an app needs one ([NP-0018](decisions/NP-0018-no-neo4j-trace-sink-no-postgres-ledger.md)).
+
 ## Develop
 
 ```bash

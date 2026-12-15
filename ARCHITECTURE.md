@@ -74,7 +74,7 @@ as the response's `X-Request-ID` header, replacing any the app set. No new depen
 `configure()` runs once per process (later calls return the first settings). Trace sink: `NAIP_TRACE_SINK`
 (`none|stdout|otlp|langfuse`), defaulting to `langfuse` when both Langfuse keys are set and `none` otherwise;
 with `none`, spans are no-ops. Any other value logs a warning naming it and the accepted ones, and also turns
-tracing off. Events are independent of the trace sink: they turn on when
+tracing off. There is no Neo4j trace sink (NP-0018). Events are independent of the trace sink: they turn on when
 `NAIP_EVENTS_ENDPOINT` is set. `RunContext.__exit__` flushes spans and events when `serverless` is on
 (`NAIP_FLUSH_ON_RUN_END`, default on when `CLOUD_RUN_JOB` is set). An exception marks the span as an error and
 is re-raised; `emit()` never raises.
@@ -130,6 +130,8 @@ The one price table, usage normalisation, a ledger and a budget guard. No depend
 - `ledger.py`: `Ledger` (`memory` or `jsonl` sink) with app/feature/user/run attribution and
   `summary(group_by=...)`; entries are stamped in UTC and a timezone-naive `since` is read as UTC; `Ledger.budget()` returns a `BudgetGuard` (daily/monthly hard caps raising
   `BudgetExceeded`, an `on_soft` callback once per window at `soft_ratio`, default 0.8).
+  There is no shared (Postgres) sink (NP-0018), so a budget is per process: each instance enforces its own cap,
+  and the `jsonl` sink's lock covers threads in one process, not processes sharing a file.
 
 naip-obs, naip-llm and naip-evals all price through `compute_cost()`, so a price change here reaches every span,
 event, ledger entry and budget after a release.
