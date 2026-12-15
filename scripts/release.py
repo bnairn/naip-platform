@@ -702,7 +702,11 @@ def upsert_pr(dest: Path, consumer: Consumer, releases: list[Release], notes: di
     title = commit_message(releases).splitlines()[0]
     body_path = dest / ".git" / "naip-pr-body.md"
     body_path.write_text(render_pr_body(releases, notes), encoding="utf-8")
-    view = run(["gh", "pr", "view", "--json", "number,url"], cwd=dest, env=env, check=False)
+    # Name the branch explicitly. gh stopped inferring it from the checkout: the branch is pushed as
+    # HEAD:refs/heads/<branch>, so the local branch name differs, and `gh pr create` aborted with "you must
+    # first push the current branch" for every consumer on the 2026-12-15 release (run 49624460929).
+    branch = branch_name(releases)
+    view = run(["gh", "pr", "view", branch, "--json", "number,url"], cwd=dest, env=env, check=False)
     if view.returncode == 0:
         payload = json.loads(view.stdout)
         run(
@@ -717,11 +721,12 @@ def upsert_pr(dest: Path, consumer: Consumer, releases: list[Release], notes: di
         detail = (view.stderr or view.stdout or "").strip()
         raise RuntimeError(detail or f"gh pr view failed ({view.returncode})")
     created = run(
-        ["gh", "pr", "create", "--base", consumer.base, "--title", title, "--body-file", str(body_path)],
+        ["gh", "pr", "create", "--base", consumer.base, "--head", branch, "--title", title,
+         "--body-file", str(body_path)],
         cwd=dest,
         env=env,
     )
-    print(created.stdout.strip() or f"{consumer.repo}: opened PR for {branch_name(releases)}")
+    print(created.stdout.strip() or f"{consumer.repo}: opened PR for {branch}")
 
 
 def propagate_consumer(

@@ -709,3 +709,24 @@ def test_a_single_line_array_is_left_for_a_human() -> None:
     release = rel.release_for("naip-obs", "0.6.0", "packages/naip-obs")
     with pytest.raises(RuntimeError, match="by hand"):
         rel.add_missing_pins(content, [release], META, TAGS)
+
+
+def test_upsert_pr_names_the_branch_explicitly(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    # gh no longer infers the head branch from the checkout (the push is HEAD:refs/heads/<branch>).
+    calls: list[list[str]] = []
+
+    def fake_run(cmd: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
+        calls.append(cmd)
+        if cmd[:3] == ["gh", "pr", "view"]:
+            return subprocess.CompletedProcess(cmd, 1, "", "no pull requests found for branch")
+        return subprocess.CompletedProcess(cmd, 0, "https://github.com/o/app/pull/1\n", "")
+
+    monkeypatch.setattr(rel, "run", fake_run)
+    (tmp_path / ".git").mkdir()
+    rels = [rel.Release("naip-obs", "0.6.0", "naip-obs-v0.6.0")]
+    consumer = rel.Consumer(repo="o/app", pyproject="pyproject.toml")
+    rel.upsert_pr(tmp_path, consumer, rels, {}, {})
+    branch = rel.branch_name(rels)
+    view, create = calls
+    assert view[:4] == ["gh", "pr", "view", branch]
+    assert create[create.index("--head") + 1] == branch
