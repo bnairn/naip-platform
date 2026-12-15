@@ -1,5 +1,12 @@
 # naip-cost changelog
 
+## Unreleased
+- Prices for `gpt-4o` ($2.50/$10.00, cached input $1.25 per MTok) and `gpt-4o-mini` ($0.15/$0.60, cached
+  $0.075), OpenAI's list prices. Without them these calls were recorded at $0 unless the provider reported a
+  charge.
+- `price_for()` resolves `anthropic/`, `openai/` and `x-ai/` prefixed ids (OpenRouter's form) to the bare id
+  for every model, not only the three listed in `ALIASES`.
+
 ## 0.3.0 (2026-12-15)
 - Published to PyPI (NP-0017), with package metadata: README, MIT license, source and changelog links.
 - Fix: Claude Haiku 5.5 prompts over 100K tokens were priced at the short-prompt rate ($0.10/$0.50 per

@@ -49,9 +49,21 @@ def test_unknown_model_costs_zero_and_warns_once(caplog):
 
 def test_every_model_our_apps_use_is_priced():
     in_use = ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5", "claude-opus-4-8", "claude-sonnet-4-6",
-              "claude-haiku-4-5", "text-embedding-3-small"]
+              "claude-haiku-4-5", "text-embedding-3-small", "gpt-4o", "gpt-4o-mini",
+              "openai/gpt-4o", "openai/gpt-4o-mini"]
     assert all(price_for(m) for m in in_use)
     assert price_for("anthropic/claude-opus-5-5") is MODEL_PRICES["claude-opus-5-5"]
+    assert price_for("anthropic/claude-sonnet-4-6") is MODEL_PRICES["claude-sonnet-4-6"]
+    assert price_for("openai/gpt-4o-mini") is MODEL_PRICES["gpt-4o-mini"]
+    assert price_for("someone/gpt-4o") is None       # only known provider prefixes are stripped
+
+
+def test_openai_chat_prices_count_cached_input():
+    # 1M prompt tokens of which 400K cached, 100K completion, gpt-4o-mini: 0.6*0.15 + 0.4*0.075 + 0.1*0.60
+    usage = {"prompt_tokens": 1_000_000, "completion_tokens": 100_000,
+             "prompt_tokens_details": {"cached_tokens": 400_000}}
+    assert compute_cost("gpt-4o-mini", usage) == pytest.approx(0.18)
+    assert compute_cost("openai/gpt-4o", input_tokens=1_000_000, output_tokens=1_000_000) == pytest.approx(12.50)
 
 
 def test_haiku_5_5_long_prompts_use_the_long_context_rate():
