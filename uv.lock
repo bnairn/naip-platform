@@ -13,6 +13,7 @@ exclude-newer-span = "P7D"
 [manifest]
 members = [
     "naip-alerts",
+    "naip-config",
     "naip-cost",
     "naip-evals",
     "naip-llm",
@@ -557,6 +558,20 @@ version = "0.1.0"
 source = { editable = "packages/naip-alerts" }
 
 [[package]]
+name = "naip-config"
+version = "0.1.0"
+source = { editable = "packages/naip-config" }
+
+[package.optional-dependencies]
+settings = [
+    { name = "pydantic-settings" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "pydantic-settings", marker = "extra == 'settings'", specifier = ">=2.6" }]
+provides-extras = ["settings"]
+
+[[package]]
 name = "naip-cost"
 version = "0.2.0"
 source = { editable = "packages/naip-cost" }
@@ -619,6 +634,7 @@ version = "0.0.0"
 source = { virtual = "." }
 dependencies = [
     { name = "naip-alerts" },
+    { name = "naip-config", extra = ["settings"] },
     { name = "naip-cost" },
     { name = "naip-evals" },
     { name = "naip-llm", extra = ["openai"] },
@@ -635,6 +651,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "naip-alerts", editable = "packages/naip-alerts" },
+    { name = "naip-config", extras = ["settings"], editable = "packages/naip-config" },
     { name = "naip-cost", editable = "packages/naip-cost" },
     { name = "naip-evals", editable = "packages/naip-evals" },
     { name = "naip-llm", extras = ["openai"], editable = "packages/naip-llm" },
@@ -962,6 +979,21 @@ wheels = [
 ]
 
 [[package]]
+name = "pydantic-settings"
+version = "2.16.4"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "pydantic" },
+    { name = "python-dotenv" },
+    { name = "typing-extensions" },
+    { name = "typing-inspection" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/5b/4f/bc9ffaa137ad0f0b0391632531e089cb0a6cfc879d7ef3185cfc00af60ab/pydantic_settings-2.16.4.tar.gz", hash = "sha256:673acf91cd87e608bdebb9fe45796ba643714357299f9484642d5601b145b508", size = 318325, upload-time = "2026-12-03T10:49:00.357Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/d3/35/b4540541f66c9bd9508e44e1147af2032a43bed1f279a696c22dfa4e0e4e/pydantic_settings-2.16.4-py3-none-any.whl", hash = "sha256:4847e7bee4579e8cc3c74beb22e462807270811e6aaadb4d07271a481e9daa75", size = 85055, upload-time = "2026-12-03T10:48:59.138Z" },
+]
+
+[[package]]
 name = "pygments"
 version = "2.21.0"
 source = { registry = "https://pypi.org/simple" }
@@ -984,6 +1016,15 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/79/42/bb4641652e58dedeac2ec51abc1f8cae4fee4ec63899a0999016229a0f2a/pytest-9.2.0.tar.gz", hash = "sha256:97c4f3b1f3c7414aa36465e09b8220f1d03627993bd51b1282e193753c80557b", size = 1797555, upload-time = "2026-10-27T21:30:20.728Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/51/39/1f5d8c8877a0fa327db959c19341d4be61660de1ab6b7391f9eb805bcd67/pytest-9.2.0-py3-none-any.whl", hash = "sha256:07acdcf88ec174f907dc01af70bf52d49b014bbab03faeeade31c96b18c2e588", size = 411776, upload-time = "2026-10-27T21:30:19.131Z" },
+]
+
+[[package]]
+name = "python-dotenv"
+version = "1.2.4"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/74/26/2fbeedb218a787a5eea551c7532cac4e009f83d689dd2faa0d0353473f86/python_dotenv-1.2.4.tar.gz", hash = "sha256:f0d53e69935a851c0dcc78f3ab7aaccd8cabef0b92382b576b824212902873c0", size = 60824, upload-time = "2026-10-01T05:36:10Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/60/d1/38f3a3405989a89ac18390803e70c6ad7c7760da4f9b83cbeca0c44a0c72/python_dotenv-1.2.4-py3-none-any.whl", hash = "sha256:42269a8a5b3fd54ffa6f3d84b18abed50064717576b4ecf03dc4a55d8aa04fdc", size = 23266, upload-time = "2026-10-01T05:36:08.633Z" },
 ]
 
 [[package]]
