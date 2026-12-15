@@ -3,7 +3,13 @@ name = "naip-neo4j"
 version = "0.1.0"
 description = "Neo4j for Nairn AI Projects: one sync and async driver wrapper with Aura-safe defaults, bounded retries and JSON-safe values"
 requires-python = ">=3.11"
+readme = "README.md"
+license = "MIT"
 dependencies = ["naip-config>=0.1.0", "neo4j>=5.20"]
+
+[project.urls]
+Source = "https://github.com/bnairn/naip-platform/tree/main/packages/naip-neo4j"
+Changelog = "https://github.com/bnairn/naip-platform/blob/main/packages/naip-neo4j/CHANGELOG.md"
 
 [build-system]
 requires = ["hatchling"]

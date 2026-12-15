@@ -3,10 +3,16 @@ name = "naip-config"
 version = "0.1.0"
 description = "Settings for Nairn AI Projects: typed environment readers, the canonical variable names, and pydantic-settings blocks for apps"
 requires-python = ">=3.11"
+readme = "README.md"
+license = "MIT"
 dependencies = []
 
 [project.optional-dependencies]
 settings = ["pydantic-settings>=2.6"]
+
+[project.urls]
+Source = "https://github.com/bnairn/naip-platform/tree/main/packages/naip-config"
+Changelog = "https://github.com/bnairn/naip-platform/blob/main/packages/naip-config/CHANGELOG.md"
 
 [build-system]
 requires = ["hatchling"]

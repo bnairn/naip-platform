@@ -3,7 +3,13 @@ name = "naip-cost"
 version = "0.2.0"
 description = "Cost metering for Nairn AI Projects: one dated price table, usage normalisation, ledger with attribution, budget guard"
 requires-python = ">=3.11"
+readme = "README.md"
+license = "MIT"
 dependencies = []
+
+[project.urls]
+Source = "https://github.com/bnairn/naip-platform/tree/main/packages/naip-cost"
+Changelog = "https://github.com/bnairn/naip-platform/blob/main/packages/naip-cost/CHANGELOG.md"
 
 [build-system]
 requires = ["hatchling"]

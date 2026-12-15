@@ -238,7 +238,8 @@ Apps pin each package to a tag archive:
 naip-obs @ https://github.com/bnairn/naip-platform/archive/refs/tags/naip-obs-v0.5.0.tar.gz#subdirectory=packages/naip-obs
 ```
 
-Nothing is published to PyPI. A tag is the release: an app's lock resolves the archive URL, so changing what an
+Since NP-0017, each new release is also published to PyPI by `release.yml` (Trusted Publishing, built from
+the tag); the apps still install from the tag URLs until they migrate. A tag is the release: an app's lock resolves the archive URL, so changing what an
 app runs means a new tag and a pin bump in that app.
 
 ## Releases
