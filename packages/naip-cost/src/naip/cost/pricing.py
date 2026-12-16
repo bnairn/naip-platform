@@ -2,12 +2,15 @@
 
 Sources:
 - Anthropic: list prices from the claude-api skill (cached 2026-11-03).
-- OpenAI chat: OpenAI's list prices (not re-checked since 2026-11-03, see #57).
+- OpenAI chat: re-checked 2026-12-16 against OpenRouter's public models API
+  (https://openrouter.ai/api/v1/models), which passes through OpenAI's list price; unchanged (issue #57).
+- xAI (through OpenRouter as x-ai/...): OpenRouter's public models API, read by Bryan 2026-12-16 (issue #57).
+  No cache-write price is listed; OpenAI-style usage reports no cache writes, so none is charged.
 - OpenAI embeddings: re-checked 2026-12-16 against OpenRouter's public models API
   (https://openrouter.ai/api/v1/models), which passes through OpenAI's list price; unchanged (issue #76).
 - Voyage embeddings: Voyage's pricing page (https://docs.voyageai.com/pricing), read 2026-12-16 (issue #76).
   The free-token allowance on the voyage-4 family is ignored: every model is priced at list.
-OpenAI models have no cache-write charge, and their usage reports none, so the write multipliers never apply.
+OpenAI and xAI models have no cache-write charge, and their usage reports none, so the write multipliers never apply.
 Embedding models charge for input only (output 0.0) and have no prompt caching.
 Cache tiers: reads default to 0.1x input, 5-minute writes to 1.25x input and 1-hour writes to 2x input,
 unless a model lists its own cache-read rate (newer models price reads separately).
@@ -78,9 +81,11 @@ MODEL_PRICES: dict[str, ModelPrice] = {
                                    long_context=LongContextTier(100_000, 0.50, 2.50)),
     "claude-haiku-4-5": ModelPrice(1.00, 5.00),
     # OpenAI chat (direct or through OpenRouter as openai/...): OpenAI's list prices, cached input at 0.5x.
-    # The same figures as companion's api/app/middleware.py:109-110; not re-fetched on 2026-12-15 (see #57).
+    # Confirmed 2026-12-16 against OpenRouter's models API (openai/gpt-4o, openai/gpt-4o-mini), issue #57.
     "gpt-4o": ModelPrice(2.50, 10.00, 1.25),
     "gpt-4o-mini": ModelPrice(0.15, 0.60, 0.075),
+    # xAI through OpenRouter (x-ai/...): OpenRouter's models API, 2026-12-16 (issue #57). Cached input $0.20.
+    "grok-4.20": ModelPrice(1.25, 2.50, 0.20),
     # OpenAI embeddings (input only), re-checked 2026-12-16
     "text-embedding-3-small": ModelPrice(0.02, 0.0),
     "text-embedding-3-large": ModelPrice(0.13, 0.0),

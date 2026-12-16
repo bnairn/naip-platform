@@ -73,7 +73,7 @@ def test_errors_mark_spans_and_propagate(spans):
 
 
 def test_unknown_model_records_tokens_without_cost(spans):
-    with RunContext("j") as run, run.llm("x-ai/grok-4.20") as call:
+    with RunContext("j") as run, run.llm("x-ai/mystery-model") as call:
         assert call.record_usage({"prompt_tokens": 10, "completion_tokens": 5}) is None
     gen = by_name(spans)["llm"]
     assert gen.attributes["gen_ai.usage.input_tokens"] == 10 and "langfuse.observation.cost_details" not in gen.attributes
