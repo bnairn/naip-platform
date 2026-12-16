@@ -73,9 +73,11 @@ def test_a_single_string_is_rejected():
 # ---------------------------------------------------------------- truncation
 
 class FakeEncoding:
-    """One token per word."""
+    """One token per word. Like tiktoken, a special-token string raises unless ``disallowed_special=()``."""
 
-    def encode(self, text):
+    def encode(self, text, *, allowed_special=frozenset(), disallowed_special="all"):
+        if disallowed_special == "all" and "<|endoftext|>" in text:
+            raise ValueError("Encountered text corresponding to disallowed special token '<|endoftext|>'.")
         return text.split()
 
     def decode(self, tokens):
@@ -105,6 +107,16 @@ def test_truncation_is_exact_with_tiktoken(monkeypatch):
     assert sent(p) == [["one two three", "short"]]
     assert truncate("a b c d", MODEL, 2) == "a b"
     assert calls == [MODEL]   # the encoding is loaded once and reused
+
+
+def test_special_token_text_is_embedded_as_ordinary_text(monkeypatch):
+    # The API tokenizes "<|endoftext|>" as plain text; tiktoken's default would raise before any request.
+    fake_tiktoken(monkeypatch)
+    p, emb = make()
+    text = "a note about <|endoftext|> in prompts"
+    res = emb.embed([text, "plain"])
+    assert sent(p) == [[text, "plain"]]
+    assert res.vectors[0] == p.vector(text, MODEL)
 
 
 def test_unknown_openai_model_uses_the_base_encoding(monkeypatch):

@@ -12,7 +12,7 @@
 - Batching under the provider's input and token limits, in input order; each distinct text is sent once.
   Truncation to the model's token limit (exact with `tiktoken` for OpenAI models, a 3-characters-per-token
   ceiling otherwise or when `tiktoken` can't load, with one warning per process); blank input is sent as `" "`.
-  `truncate(text, model, max_tokens=None)`.
+  Special-token strings such as `<|endoftext|>` are encoded as ordinary text. `truncate(text, model, max_tokens=None)`.
 - `skip_failures=True` retries a rejected batch one input at a time and returns `None` for inputs that still
   fail; failed inputs are never cached. Otherwise a rejected request raises `ProviderError` (an
   `EmbeddingError`) with the SDK's exception on `.original`, unchained so its message can't reach the app's

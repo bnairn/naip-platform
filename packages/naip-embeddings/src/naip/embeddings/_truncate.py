@@ -81,7 +81,8 @@ def prepare(text: str, model: str, max_tokens: int) -> tuple[str, int]:
         return " ", 1
     enc = _encoding(model) if _uses_tiktoken(model) else None
     if enc is not None:
-        tokens = enc.encode(text)
+        # disallowed_special=(): a "<|endoftext|>" in the text is ordinary text to the API, not an error
+        tokens = enc.encode(text, disallowed_special=())
         if len(tokens) > max_tokens:
             return enc.decode(tokens[:max_tokens]), max_tokens
         return text, len(tokens)

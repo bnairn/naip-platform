@@ -30,7 +30,10 @@ dimensions=1536, batch_size=64, ledger=ledger, budget=ledger.budget(daily_usd=5)
    `max_tokens` (default: the model's limit minus a margin, 8,000 for OpenAI's models and 31,000 for Voyage's)
    is cut: exactly with `tiktoken` for OpenAI models, otherwise at 3 characters per allowed token. If `tiktoken`
    is missing or can't load its vocabulary, OpenAI models use the character ceiling too, with one warning per
-   process. `truncate(text, model, max_tokens=None)` is the same cut on its own.
+   process. Special-token strings such as `<|endoftext|>` are counted as ordinary text, as the API treats them.
+   The ceiling can still overshoot for text near one token per character (CJK, base64): such a request is
+   rejected, and `skip_failures=True` isolates it. `truncate(text, model, max_tokens=None)` is the same cut on
+   its own.
 2. **Looks up the cache** and sends only the misses, each distinct text once.
 3. **Batches** the misses in input order, under `batch_size` (default and maximum: the provider's input limit,
    2,048 for OpenAI and 1,000 for Voyage) and the provider's token limit per request (300,000 and 120,000).
