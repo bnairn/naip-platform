@@ -41,6 +41,10 @@ apply(get_client(), SCHEMA)    # creates what's missing; safe at startup
 that aren't plain identifiers are backtick-quoted. `Schema` raises on two objects with the same name;
 `Schema.statements()` lists the `CREATE` statements in order.
 
+Don't declare a `RangeIndex` on the same label and properties as a uniqueness or key constraint: the constraint
+already brings that index. `plan()` doesn't match constraint-backing indexes, so the extra index shows as
+`missing`, and `apply()` then fails on Neo4j's "equivalent index already exists" error.
+
 ### `plan(client, schema) -> SchemaPlan`
 
 Reads `SHOW CONSTRAINTS YIELD *` and `SHOW INDEXES YIELD *` (only the standard columns, so it works on
@@ -119,7 +123,8 @@ python -m naip.kg_schema apply    --schema app.schema:SCHEMA [--allow-drift] [--
 ```
 
 The client is naip-neo4j's `get_client()` (`NEO4J_URI`, `NEO4J_USERNAME`, `NEO4J_PASSWORD`, `NEO4J_DATABASE`).
-Output names objects and migrations, never data.
+Output names objects and migrations, never data. A driver error (`neo4j.exceptions.Neo4jError`) exits 1 and prints
+only its type and code to stderr, because Neo4j's message can quote a property value (a duplicate key, say).
 
 ## Logging
 

@@ -6,7 +6,7 @@ import types
 from pathlib import Path
 
 import pytest
-from kg_schema_fakes import FakeClient, constraint_row, index_row, vector_row
+from kg_schema_fakes import SENTINEL, FakeClient, constraint_row, index_row, vector_row
 
 from naip.kg_schema import RangeIndex, Schema, UniqueConstraint, VectorIndex, cli
 
@@ -85,6 +85,20 @@ def test_apply_conflict_exits_1(fake, capsys):
     fake.violations["MATCH (x:Item)"] = 3
     code, out = run_cli(["apply", "--schema", "kg_schema_cli_app:SCHEMA"], capsys)
     assert code == 1 and "constraint item_id on Item(id) would fail: 3" in out
+
+
+def test_driver_error_prints_type_and_code_only(fake, mdir, capsys):
+    from neo4j.exceptions import ConstraintError
+
+    class DuplicateError(ConstraintError):
+        code = "Neo.ClientError.Schema.ConstraintValidationFailed"
+
+    fake.fail_on["SET n.y"] = DuplicateError(f"Node(1) already exists with id = '{SENTINEL}'")
+    code = cli.main(["migrate", "--migrations", str(mdir)])
+    captured = capsys.readouterr()
+    assert code == 1 and fake.closed
+    assert captured.err.strip() == "error: DuplicateError (Neo.ClientError.Schema.ConstraintValidationFailed)"
+    assert SENTINEL not in captured.out + captured.err
 
 
 def test_bad_schema_spec(fake):

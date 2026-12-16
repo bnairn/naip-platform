@@ -136,9 +136,16 @@ def run(args: argparse.Namespace, out: Callable[[str], None] = print) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
+    from neo4j.exceptions import Neo4jError
+
     args = build_parser().parse_args(argv)
     try:
         return run(args)
+    except Neo4jError as exc:
+        # Neo4j's message can quote a property value (a ConstraintValidationFailed names the duplicate), and
+        # this output lands in deploy logs. Print the error's type and code only.
+        print(f"error: {type(exc).__name__} ({exc.code})", file=sys.stderr)
+        return 1
     finally:
         close_client()
 

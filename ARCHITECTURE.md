@@ -45,8 +45,7 @@ Every package:
   `__init__.py`.
 
 Versions on `main` (each has a tag and is on PyPI, NP-0017): naip-obs 0.6.0, naip-cost 0.3.0, naip-config
-0.1.1, naip-llm 0.3.0, naip-alerts 0.2.0, naip-neo4j 0.1.1 and naip-evals 0.1.1. naip-kg-schema 0.1.0
-is new: `release.yml` tags and uploads it when the PR that adds it (#81) merges.
+0.1.1, naip-llm 0.3.0, naip-alerts 0.2.0, naip-neo4j 0.1.1, naip-evals 0.1.1 and naip-kg-schema 0.1.0 (its PyPI upload needs the publisher set up in #82).
 
 ## Packages
 
@@ -251,11 +250,13 @@ transactions can't hold schema commands mixed with data, or `CALL { } IN TRANSAC
   `NaipSchemaMigration.version`. No lock across processes and no down-migrations.
 - `_cypher.py`: `split_statements()` (`;` outside comments and quoted strings) and identifier quoting.
 - `cli.py`, `__main__.py`: `python -m naip.kg_schema plan|apply|status|migrate|baseline` with argparse and
-  naip-neo4j's `get_client()`; `plan` and `status` exit 1 when not clean.
+  naip-neo4j's `get_client()`; `plan` and `status` exit 1 when not clean. A `Neo4jError` exits 1 and prints its
+  type and code only.
 
 Logs go to the standard `logging` logger `naip.kg_schema`, with names, labels, properties, versions and counts
 only (a driver error by type). No naip-obs event, so the event schema above is unchanged. Tests use a fake
-client with canned `YIELD *` rows; `tests/test_kg_schema_integration.py` runs only when `NEO4J_URI` is set. The
+client with canned `YIELD *` rows; `tests/test_kg_schema_integration.py` runs only when `NEO4J_URI` and
+`NAIP_KG_SCHEMA_IT=1` are set, and skips a database that already holds `NaipSchemaMigration` records. The
 template doesn't include it (PRD open question 5).
 
 ### Dependencies between packages

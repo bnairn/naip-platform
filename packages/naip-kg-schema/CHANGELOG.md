@@ -18,4 +18,5 @@
   `NaipSchemaMigration` node after the last one succeeds; `allow_modified`, `dry_run`), `baseline(up_to=...)`.
 - `split_statements(text)`: splits on `;` outside comments and quoted strings.
 - CLI: `python -m naip.kg_schema plan|apply|status|migrate|baseline`; `plan` and `status` exit 1 when not clean.
+  A driver error exits 1 and prints only its type and Neo4j code, never its message.
 - Logs through `logging` (`naip.kg_schema`) with names and counts only; no naip-obs event.

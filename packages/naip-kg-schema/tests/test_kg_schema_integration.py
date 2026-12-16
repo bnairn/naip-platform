@@ -1,7 +1,12 @@
-"""Against a real Neo4j (5.18 or later, for relationship and vector indexes). Skipped unless NEO4J_URI is set.
+"""Against a real Neo4j (5.18 or later, for relationship and vector indexes).
 
-It creates and drops its own constraints and indexes (names prefixed ``naip_kgs_it_``) and **deletes every
-``NaipSchemaMigration`` node** to test a fresh baseline, so point it at a scratch database, never at an app's.
+Skipped unless both ``NEO4J_URI`` and ``NAIP_KG_SCHEMA_IT=1`` are set. ``NEO4J_URI`` alone is what every app
+sets for its own graph, so it isn't enough to opt in.
+
+It creates and drops its own constraints and indexes (names prefixed ``naip_kgs_it_``) and deletes the
+``NaipSchemaMigration`` nodes it writes, to test a fresh baseline. To keep it from wiping an app's migration
+ledger, it skips when the database already holds any ``NaipSchemaMigration`` node, and it drops the record
+constraint only if it created it. Point it at a scratch database.
 """
 
 from __future__ import annotations
@@ -15,7 +20,10 @@ import pytest
 from naip.kg_schema import Change, RangeIndex, Schema, UniqueConstraint, VectorIndex, apply, plan
 from naip.kg_schema.migrations import baseline, load_dir, migrate, status
 
-pytestmark = pytest.mark.skipif(not os.environ.get("NEO4J_URI"), reason="NEO4J_URI is not set")
+pytestmark = pytest.mark.skipif(not os.environ.get("NEO4J_URI") or os.environ.get("NAIP_KG_SCHEMA_IT") != "1",
+                                reason="needs NEO4J_URI and NAIP_KG_SCHEMA_IT=1 (a scratch database)")
+
+RECORD_CONSTRAINT = "naip_schema_migration_version"
 
 
 def test_apply_plan_and_migrations(tmp_path: Path):
@@ -27,9 +35,16 @@ def test_apply_plan_and_migrations(tmp_path: Path):
     schema = Schema([UniqueConstraint(f"{p}_id", label, ("id",)), RangeIndex(f"{p}_at", label, ("at",)),
                      VectorIndex(f"{p}_vec", label, "embedding", dimensions=8)])
     with Neo4j() as client:
+        with client.session() as s:
+            if s.run("MATCH (m:NaipSchemaMigration) RETURN count(m) AS c").single()["c"] > 0:
+                pytest.skip("database has NaipSchemaMigration records: use a scratch database")
+            had_record_constraint = s.run("SHOW CONSTRAINTS YIELD name WHERE name = $name RETURN name",
+                                          name=RECORD_CONSTRAINT).single() is not None
+
         def cleanup() -> None:
             with client.session() as s:
-                for name in (f"{p}_id", "naip_schema_migration_version"):
+                drops = [f"{p}_id"] if had_record_constraint else [f"{p}_id", RECORD_CONSTRAINT]
+                for name in drops:
                     s.run(f"DROP CONSTRAINT {name} IF EXISTS").consume()
                 for name in (f"{p}_at", f"{p}_vec", f"{p}_m1", f"{p}_m3"):
                     s.run(f"DROP INDEX {name} IF EXISTS").consume()
