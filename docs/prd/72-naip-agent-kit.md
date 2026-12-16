@@ -13,7 +13,7 @@ neither loop is shared.
 | App (by shape) | Tool loop today | Tool registry today | Approval gate today |
 |---|---|---|---|
 | **A: a Slack chat agent** (Cloud Run, Anthropic backend) | A ~70-line `tool_loop` plus block helpers in a 487-line chat module. Step cap 15. Reads Anthropic content blocks, sends a `pause_turn` (server-side web search) straight back, answers an unknown tool with `is_error`, gives the model only the exception type when a tool fails, and truncates results at 60,000 characters. It has a `stop_reason == "refusal"` branch for a canned reply, but that branch never runs: naip-llm has already raised `Refused`, which goes up to the caller. | 15 client tools defined with the Anthropic SDK's `@beta_tool` decorator, plus one server tool (web search) as a dict. Each tool is wrapped by hand in a naip-obs `tool()` span. | A 344-line action module: about 150 lines of queue (`proposed → approved → executed`, plus `rejected` and `failed`), a per-kind "needs approval" map, an audit log of why and what was seen, and about 150 lines of executors. Bryan approves with Slack Approve/Reject buttons. The queue is one JSON blob in a storage bucket, read, changed and written back with no precondition, and a proposal never expires. |
-| **B: a chat assistant API** (FastAPI + Neo4j, OpenAI-compatible backend) | Two near-copies, `run_agent_loop` (~110 lines) and `run_agent_loop_stream` (~120 lines), plus fallbacks (~30). Step cap 6. Reads OpenAI `tool_calls`. If a model call fails it makes one call without tools, and it does the same when the cap is hit. The streaming copy yields `tool_start`/`tool_result` events and can hand the final reply to a different model route. | A skill system: a 130-line base (each skill holds OpenAI function schemas and an `is_available(ctx)` check, and a loader routes a function name to its skill) over 16 skill modules. A 187-line registry for actions that change data (per-tool enable flag, dry-run, confirm, redacted audit log). An older ~340-line `if` chain executor is still in the main module, and only a test calls it. | A 223-line approval service. A configurable set of guarded `(tool, action)` pairs plus one that is always guarded. A content check that refuses some outbound text before it is queued. The pending action is stored encrypted in the app's database. Bryan gets a push notification with signed, single-use Approve/Reject links that expire after 24 h. An atomic claim makes a second tap a no-op, and the outcome is pushed back. |
+| **B: a chat assistant API** (FastAPI + Neo4j, OpenAI-compatible backend) | Two near-copies, `run_agent_loop` (~110 lines) and `run_agent_loop_stream` (~120 lines), plus fallbacks (~30). Step cap 6. Reads OpenAI `tool_calls`. If a model call fails it makes one call without tools, and it does the same when the cap is hit. The streaming copy yields `tool_start`/`tool_result` events and can hand the final reply to a different model route. | A skill system: a 130-line base (each skill holds OpenAI function schemas and an `is_available(ctx)` check, and a loader routes a function name to its skill) over 16 skill modules. A 187-line registry for actions that change data (per-tool enable flag, dry-run, confirm, redacted audit log). An older ~340-line `if` chain executor is still in the main module, and only a test calls it. | A 223-line approval service. A configurable set of guarded `(tool, action)` pairs plus one that is always guarded. A content check that refuses some outbound text before it is queued. The pending action is stored in the app's database. Bryan gets a push notification with signed, single-use Approve/Reject links that expire after 24 h. An atomic claim makes a second tap a no-op, and the outcome is pushed back. |
 
 The other three in-scope apps don't run a loop. The work-graph service and the digital twin serve tools over
 MCP to other clients; the twin's planned agent layer is hosted Aura Agents, not Python code it runs. The
@@ -36,7 +36,7 @@ characters of the result.
 Both apps would use the package in their next migration, which meets the bar of two or more apps.
 
 **What weakens the case.** Each loop is short and both work today. Most of the code that stays in the apps is
-app-specific: A's executors and Slack buttons, B's encrypted store, push notification and content check. The
+app-specific: A's executors and Slack buttons, B's store, push notification and content check. The
 shared part is the loop (with an adapter for each of the two wire formats), a tool registry, and the approval
 state machine with its claim and expiry rules. The main gain is consistency in the code that decides whether an
 outbound action runs, not lines saved. Both migrations touch an approval path, so each needs Bryan.
@@ -290,7 +290,7 @@ approvals.decide(action_id, "approve", run=tools.run_approved)
 ```
 
 App B's shape: `Agent(..., on_max_steps="final_call", fallback_without_tools=True, finalize=final_reply)`,
-`agent.stream()` for the web client, and `Approvals(EncryptedStore(), notify=push, check=outbound_check,
+`agent.stream()` for the web client, and `Approvals(AppStore(), notify=push, check=outbound_check,
 guarded=settings.approval_required_actions, always_guarded={"improvements.file"})`. Its signed-link handler
 rebuilds the user's context before running the action:
 `approvals.decide(id, "approve", run=lambda p: tools.run_approved(p, ctx=build_ctx(p.user)))`.
@@ -407,7 +407,7 @@ step 1 and the pin-bump PR it triggers.
    `delta.tool_calls` and return a `response`, a naip-llm minor release before this one.
 2. **Should the kit ship stores and notifiers?** That would mean a bucket store, a Neo4j store, Slack buttons and
    push links. **Recommended: no.** Ship the `ApprovalStore` protocol and `MemoryStore` only. Each app has one
-   store and one transport, and they differ (app B encrypts payloads at rest). Shared code would serve one app
+   store and one transport, and they differ (each app keeps pending actions in its own storage). Shared code would serve one app
    each.
 3. **A new `approval` event in the naip-obs event schema?** Fields: `action`, `status` (`requested`, `refused`,
    `approved`, `rejected`, `executed`, `failed`, `expired`), `seconds_to_decision`, and never the payload.
