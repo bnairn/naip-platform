@@ -118,7 +118,7 @@ No event carries prompt, response, message or user text, and `http` never carrie
 
 The one price table, usage normalisation, a ledger and a budget guard. No dependencies.
 
-- `pricing.py`: `MODEL_PRICES` (USD per million tokens: Claude, OpenAI chat, and OpenAI and Voyage embeddings,
+- `pricing.py`: `MODEL_PRICES` (USD per million tokens: Claude, OpenAI chat, xAI Grok, and OpenAI and Voyage embeddings,
   which are input only), `PRICES_AS_OF` (`"2026-12-16"`), `ModelPrice`, `LongContextTier`, `price_for()`. Cache reads default to 0.1× input, 5-minute writes 1.25×, 1-hour writes 2×,
   unless a model lists its own cache-read rate. A long-context tier (Haiku 5.5 above 100K prompt tokens) reprices
   the whole call. The module docstring cites each source with a date. `price_for()` also resolves OpenRouter-style
