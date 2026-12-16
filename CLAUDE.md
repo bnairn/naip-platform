@@ -50,8 +50,8 @@ uv run --locked python scripts/verify.py   # release metadata: changelog heading
   and describe the change under a `## Unreleased` heading at the top of the package's `CHANGELOG.md`.
   Changing a package's dependencies in its `pyproject.toml` also starts the workflow, but it tags
   nothing new while the version is unchanged. Say in the PR that it was triggered.
-- **When Bryan releases a version, every pin moves with it**: the package table (README.md:6-17), both
-  install blocks in README.md, the template default in `copier.yml` (`naip_obs`, `naip_cost`, ...), and
+- **When Bryan releases a version, every pin moves with it**: the package table at the top of README.md,
+  both install blocks in README.md, the template default in `copier.yml` (`naip_obs`, `naip_cost`, ...), and
   the tag names quoted in `docs/RELEASING.md`. The workflow updates the downstream apps but not the
   template, so a missed `copier.yml` pin gives new apps the old version. Grep for the old version.
 - **Template changes reach every app generated afterwards**, and existing apps when they run
