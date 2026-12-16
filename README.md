@@ -12,6 +12,7 @@ versioned packages. New packages are specified in issues labelled `enhancement`.
 | [`naip-alerts`](packages/naip-alerts) | ntfy and Slack pages, quiet hours, JSONL history, dead-man's-switch heartbeats | 0.2.0 |
 | [`naip-config`](packages/naip-config) | Typed environment readers, one error for every missing variable, redaction, the canonical variable names; pydantic-settings blocks for apps | 0.1.1 |
 | [`naip-neo4j`](packages/naip-neo4j) | One Neo4j driver wrapper, sync and async: Aura-safe defaults, bounded retries, `read`/`write`/`batch`, JSON-safe values | 0.1.1 |
+| [`naip-kg-schema`](packages/naip-kg-schema) | Neo4j schema as code: declared constraints and indexes with drift checks and a duplicate preflight, versioned migrations recorded in the graph, a CLI | 0.1.0 |
 
 ## Install in an app
 
@@ -21,6 +22,7 @@ breaking version; `uv.lock` pins the exact one. Install naip-cost alongside naip
 ```
 naip-obs>=0.6.0,<0.7
 naip-cost>=0.3.0,<0.4
+naip-kg-schema>=0.1.0,<0.2   # only in an app that owns a Neo4j schema
 ```
 
 With uv's `exclude-newer` cooldown (NP-0004), exempt the naip packages so a release locks the same day:
@@ -123,6 +125,7 @@ naip-evals>=0.1.1,<0.2
 naip-alerts>=0.2.0,<0.3
 naip-config[settings]>=0.1.1,<0.2
 naip-neo4j>=0.1.1,<0.2
+naip-kg-schema>=0.1.0,<0.2
 ```
 
 List only what the app imports: PyPI brings in the naip packages these depend on (naip-config, for most).
@@ -141,6 +144,23 @@ json.dumps(jsonable(rows))
 `AsyncNeo4j` has the same settings and defaults. Plain `session.run` code goes through `run_retryable(fn)`,
 which retries only on `SessionExpired`, `ServiceUnavailable` and `TransientError`. Details:
 [`packages/naip-neo4j`](packages/naip-neo4j).
+
+## naip-kg-schema: Neo4j schema as code
+
+```python
+from naip.kg_schema import Schema, UniqueConstraint, VectorIndex, apply
+
+SCHEMA = Schema([
+    UniqueConstraint("note_id_unique", "Note", ("id",)),
+    VectorIndex("note_embedding", "Note", "embedding", dimensions=settings.embedding_dimensions),
+])
+apply(get_client(), SCHEMA)     # creates what's missing; never drops; preflights new constraints for duplicates
+```
+
+`plan()` reports declared objects that are missing or differ from the live ones (a vector index's dimension, a
+property list). `python -m naip.kg_schema migrate --migrations schema/` runs versioned `.cypher` migrations once
+each and records them as `NaipSchemaMigration` nodes; `status` and `plan` exit 1 when something is pending or
+has drifted. Details: [`packages/naip-kg-schema`](packages/naip-kg-schema).
 
 ## naip-evals: CI gates with no API spend
 

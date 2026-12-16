@@ -16,6 +16,7 @@ members = [
     "naip-config",
     "naip-cost",
     "naip-evals",
+    "naip-kg-schema",
     "naip-llm",
     "naip-neo4j",
     "naip-obs",
@@ -732,6 +733,17 @@ source = { editable = "packages/naip-evals" }
 provides-extras = ["llm"]
 
 [[package]]
+name = "naip-kg-schema"
+version = "0.1.0"
+source = { editable = "packages/naip-kg-schema" }
+dependencies = [
+    { name = "naip-neo4j" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "naip-neo4j", editable = "packages/naip-neo4j" }]
+
+[[package]]
 name = "naip-llm"
 version = "0.3.0"
 source = { editable = "packages/naip-llm" }
@@ -803,6 +815,7 @@ dependencies = [
     { name = "naip-config", extra = ["settings"] },
     { name = "naip-cost" },
     { name = "naip-evals" },
+    { name = "naip-kg-schema" },
     { name = "naip-llm", extra = ["openai"] },
     { name = "naip-neo4j" },
     { name = "naip-obs" },
@@ -822,6 +835,7 @@ requires-dist = [
     { name = "naip-config", extras = ["settings"], editable = "packages/naip-config" },
     { name = "naip-cost", editable = "packages/naip-cost" },
     { name = "naip-evals", editable = "packages/naip-evals" },
+    { name = "naip-kg-schema", editable = "packages/naip-kg-schema" },
     { name = "naip-llm", extras = ["openai"], editable = "packages/naip-llm" },
     { name = "naip-neo4j", editable = "packages/naip-neo4j" },
     { name = "naip-obs", editable = "packages/naip-obs" },
