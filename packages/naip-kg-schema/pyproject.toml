@@ -1,0 +1,19 @@
+[project]
+name = "naip-kg-schema"
+version = "0.1.0"
+description = "Neo4j schema as code for Nairn AI Projects: declared constraints and indexes with drift checks and a duplicate preflight, plus versioned migrations recorded in the graph"
+requires-python = ">=3.11"
+readme = "README.md"
+license = "MIT"
+dependencies = ["naip-neo4j>=0.1.1"]
+
+[project.urls]
+Source = "https://github.com/bnairn/naip-platform/tree/main/packages/naip-kg-schema"
+Changelog = "https://github.com/bnairn/naip-platform/blob/main/packages/naip-kg-schema/CHANGELOG.md"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/naip"]

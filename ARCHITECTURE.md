@@ -6,7 +6,7 @@ What is built on `main` as of 2026-12-16. For usage see the [README](README.md);
 naip-platform is not a service. Nothing here runs on its own except five GitHub Actions workflows and, once
 installed on the naip-agents VM, the uptime timer in `deploy/vm/`. It holds:
 
-1. Eight Python libraries (`packages/naip-*`) that the apps install from PyPI (NP-0017).
+1. Ten Python libraries (`packages/naip-*`) that the apps install from PyPI (NP-0017).
 2. A copier template (`template/`, `copier.yml`) for new apps.
 3. Release tooling (`scripts/release.py`, `releases/consumers.json`, `release.yml`, `propagate-pins.yml`).
 4. Grafana dashboards as code (`dashboards/build.py`) and an uptime check (`scripts/uptime.py` on the
@@ -25,6 +25,7 @@ installed on the naip-agents VM, the uptime timer in `deploy/vm/`. It holds:
    naip-evals (CI only; optional naip-cost, naip-llm)
    naip-config (no naip deps): naip-obs, naip-llm, naip-alerts, naip-neo4j and naip-embeddings read the environment through it
    naip-neo4j ──► naip-config; ──(optional)──► naip-obs step spans; ──► Neo4j / Aura (neo4j driver)
+   naip-kg-schema ──► naip-neo4j (client, sessions); writes NaipSchemaMigration nodes into each app's own graph
    naip-agent-kit ──► naip-llm (every model call), naip-obs (step/tool spans, `approval` events), pydantic
    naip-embeddings ──► naip-obs llm spans/events, naip-cost, naip-config; ──► OpenAI (or compatible) / Voyage
 ```
@@ -32,7 +33,7 @@ installed on the naip-agents VM, the uptime timer in `deploy/vm/`. It holds:
 ## The workspace
 
 One `uv` workspace (root `pyproject.toml`, `members = ["packages/*"]`). The root project `naip-platform`
-(version `0.0.0`, never released) depends on all nine packages as workspace sources (naip-config with its
+(version `0.0.0`, never released) depends on all ten packages as workspace sources (naip-config with its
 `settings` extra) so one `uv sync --locked` installs everything for tests. One `uv.lock` covers the workspace. `[tool.uv] exclude-newer = "7 days"` keeps
 the resolver off anything published in the last week.
 
@@ -46,9 +47,10 @@ Every package:
   `__init__.py`.
 
 Versions on `main` (each has a tag and is on PyPI, NP-0017): naip-obs 0.6.0, naip-cost 0.3.1, naip-config
-0.1.1, naip-llm 0.3.0, naip-alerts 0.2.0, naip-neo4j 0.1.1, naip-evals 0.1.1 and naip-agent-kit 0.1.0. Its
-PyPI upload needs the pending publisher and `pypi-naip-agent-kit` environment from #86. naip-embeddings 0.1.0
-arrived with its version (#77), so the merge that added it tagged and published it.
+0.1.1, naip-llm 0.3.0, naip-alerts 0.2.0, naip-neo4j 0.1.1, naip-evals 0.1.1, naip-agent-kit 0.1.0,
+naip-embeddings 0.1.0 and naip-kg-schema 0.1.0. The PyPI uploads of naip-agent-kit and naip-kg-schema need their
+pending publishers and `pypi-<package>` environments (#86 for naip-agent-kit, #82 for naip-kg-schema).
+naip-embeddings 0.1.0 arrived with its version (#77), so the merge that added it tagged and published it.
 
 ## Packages
 
@@ -231,6 +233,40 @@ event schema above is unchanged) with the query shape (string literals masked, 2
 and counts. Parameter values are never recorded. Tests use a fake driver; `tests/test_neo4j_integration.py`
 runs only when `NEO4J_URI` is set, and CI doesn't set it.
 
+### naip-kg-schema (`packages/naip-kg-schema`)
+
+Neo4j schema as code (PRD `docs/prd/69-naip-kg-schema.md`). Deps: `naip-neo4j>=0.1.1` only. It takes a
+naip-neo4j client and uses `client.session()` with auto-commit `session.run`, never `write()` (managed
+transactions can't hold schema commands mixed with data, or `CALL { } IN TRANSACTIONS`).
+
+- `objects.py`: frozen dataclasses `UniqueConstraint`, `KeyConstraint`, `ExistsConstraint`, `RangeIndex`,
+  `TextIndex`, `FulltextIndex`, `VectorIndex` (`rel=True` for relationship types), each with `statement()` (one
+  named `CREATE ... IF NOT EXISTS`); `Schema` (rejects duplicate names; `statements()`).
+- `plan.py`: `plan()` reads `SHOW CONSTRAINTS YIELD *` and `SHOW INDEXES YIELD *` (standard columns only, so
+  Neo4j-compatible servers work; vector dimensions and similarity come from `options.indexConfig`, never from
+  `createStatement`) into a `SchemaPlan` (`missing`, `present`, `changed` as `Change` records, `undeclared`,
+  `not_online`, `clean`). A declared object with no live namesake but a live twin of the same definition is a
+  `Change` with `field="name"`. `undeclared` leaves out constraint-backing indexes, `LOOKUP` indexes and
+  `naip_schema_migration_version`. `apply()` creates `missing` objects only: `SchemaDrift` on a changed object
+  unless `allow_drift`, and a count-only preflight per new uniqueness/key/existence constraint that raises
+  `SchemaConflict` before any `CREATE`. It never sends `DROP`. `wait=True` runs `CALL db.awaitIndexes(<s>)`.
+- `migrations.py`: `Migration` (`from_cypher`, `from_callable`; sha256 checksum), `load_dir`
+  (`^(\d+)_(\w+)\.cypher$`, integer versions, duplicates raise), `status` (`applied`, `pending`, `modified`,
+  `unknown`), `migrate` (each statement its own `session.run`; a `(:NaipSchemaMigration {version, name, checksum,
+  applied_at, duration_ms, baseline})` node after the last one succeeds; `allow_modified` stores the new checksum
+  without rerunning; `dry_run`), `baseline(up_to=)`. `migrate` and `baseline` create the uniqueness constraint on
+  `NaipSchemaMigration.version`. No lock across processes and no down-migrations.
+- `_cypher.py`: `split_statements()` (`;` outside comments and quoted strings) and identifier quoting.
+- `cli.py`, `__main__.py`: `python -m naip.kg_schema plan|apply|status|migrate|baseline` with argparse and
+  naip-neo4j's `get_client()`; `plan` and `status` exit 1 when not clean. A `Neo4jError` exits 1 and prints its
+  type and code only.
+
+Logs go to the standard `logging` logger `naip.kg_schema`, with names, labels, properties, versions and counts
+only (a driver error by type). No naip-obs event, so the event schema above is unchanged. Tests use a fake
+client with canned `YIELD *` rows; `tests/test_kg_schema_integration.py` runs only when `NEO4J_URI` and
+`NAIP_KG_SCHEMA_IT=1` are set, and skips a database that already holds `NaipSchemaMigration` records. The
+template doesn't include it (PRD open question 5).
+
 ### naip-embeddings (`packages/naip-embeddings`)
 
 One sync embedding client (PRD `docs/prd/68-naip-embeddings.md`). Deps: `naip-obs>=0.6.0`, `naip-cost>=0.3.0`,
@@ -305,12 +341,12 @@ each app's migration is its own PR in that app's repo.
 | naip-alerts | naip-config (declared) |
 | naip-config | nothing (`settings` extra: `pydantic-settings`) |
 | naip-neo4j | naip-config (declared); naip-obs, optional (`try: import`) |
+| naip-kg-schema | naip-neo4j (declared; naip-config through it) |
 | naip-agent-kit | naip-llm and naip-obs (declared); naip-cost only through naip-llm |
 | naip-embeddings | naip-obs, naip-cost and naip-config (declared dependencies) |
 
-naip-llm, naip-obs, naip-alerts, naip-neo4j, naip-agent-kit and naip-embeddings declare naip dependencies, with `>=`
-lower bounds; the apps
-require ranges and `uv.lock` pins the exact versions. The `cost` extra on naip-obs and the `llm` extra on
+naip-llm, naip-obs, naip-alerts, naip-neo4j, naip-kg-schema, naip-agent-kit and naip-embeddings declare naip
+dependencies, with `>=` lower bounds; the apps require ranges and `uv.lock` pins the exact versions. The `cost` extra on naip-obs and the `llm` extra on
 naip-evals are empty markers: the app requires the other package itself.
 
 ## How apps consume the packages
@@ -447,4 +483,6 @@ All third-party actions are pinned to commit SHAs. Tests use fakes; nothing call
   this repo. New packages are specified in issues instead (naip-config #32, naip-neo4j #33).
 - The apps' move onto naip-neo4j: one PR per app in its own repo, filed separately (#33). The same for
   naip-embeddings (#68).
+- The apps' move onto naip-kg-schema (their schema files, baselines and startup hooks): one issue per app in its
+  own repo (#69 rollout steps 2-4).
 - The apps' move onto naip-agent-kit: one `needs-approval` issue and PR per app in its own repo (#72).
