@@ -14,6 +14,7 @@ versioned packages. New packages are specified in issues labelled `enhancement`.
 | [`naip-neo4j`](packages/naip-neo4j) | One Neo4j driver wrapper, sync and async: Aura-safe defaults, bounded retries, `read`/`write`/`batch`, JSON-safe values | 0.1.1 |
 | [`naip-kg-schema`](packages/naip-kg-schema) | Neo4j schema as code: declared constraints and indexes with drift checks and a duplicate preflight, versioned migrations recorded in the graph, a CLI | 0.1.0 |
 | [`naip-agent-kit`](packages/naip-agent-kit) | One tool loop on naip-llm for both backends, a tool registry with argument validation, an approval gate that fails closed | 0.1.0 |
+| [`naip-embeddings`](packages/naip-embeddings) | One embedding client: OpenAI (or compatible) and Voyage, batching, truncation, failure isolation, a text-free cache, cost as `llm` events | 0.1.0 |
 
 ## Install in an app
 
@@ -26,6 +27,7 @@ naip-obs>=0.6.0,<0.7
 naip-cost>=0.3.0,<0.4
 naip-agent-kit>=0.1.0,<0.2
 naip-kg-schema>=0.1.0,<0.2   # only in an app that owns a Neo4j schema
+naip-embeddings[openai]>=0.1.0,<0.2   # only in an app that embeds text ([voyage] for Voyage)
 ```
 
 With uv's `exclude-newer` cooldown (NP-0004), exempt the naip packages so a release locks the same day:
@@ -130,6 +132,7 @@ naip-config[settings]>=0.1.1,<0.2
 naip-neo4j>=0.1.1,<0.2
 naip-kg-schema>=0.1.0,<0.2
 naip-agent-kit>=0.1.0,<0.2
+naip-embeddings[openai]>=0.1.0,<0.2
 ```
 
 List only what the app imports: PyPI brings in the naip packages these depend on (naip-config, for most).
@@ -191,6 +194,20 @@ apply(get_client(), SCHEMA)     # creates what's missing; never drops; preflight
 property list). `python -m naip.kg_schema migrate --migrations schema/` runs versioned `.cypher` migrations once
 each and records them as `NaipSchemaMigration` nodes; `status` and `plan` exit 1 when something is pending or
 has drifted. Details: [`packages/naip-kg-schema`](packages/naip-kg-schema).
+
+## naip-embeddings: one embedding client
+
+```python
+from naip.embeddings import Embedder
+
+emb = Embedder.from_env()          # NAIP_EMBED_PROVIDER, NAIP_EMBED_MODEL, NAIP_EMBED_DIMENSIONS, NAIP_EMBED_BASE_URL, NAIP_EMBED_CACHE
+res = emb.embed(texts, skip_failures=True)   # res.vectors in input order, None where an input failed
+qvec = emb.embed_query("what did we decide?")
+```
+
+Batches under the provider's limits, truncates to the model's token limit, caches vectors under a hash (never
+the text), and emits one `llm` event per request with cost from naip-cost. Input text never reaches spans,
+events or logs, even with `NAIP_CAPTURE_PAYLOADS=true`. Details: [`packages/naip-embeddings`](packages/naip-embeddings).
 
 ## naip-evals: CI gates with no API spend
 
