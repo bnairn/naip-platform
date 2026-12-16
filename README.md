@@ -145,7 +145,8 @@ def search_work(query: str) -> str: ...
 @tools.tool(action="slack.dm")                       # guarded: queued for approval, never run by the loop
 def send_dm(name: str, text: str) -> str: ...
 
-agent = Agent(LLM.from_env(), tools, approvals=Approvals(store, notify=push, guarded={"slack.dm"}))
+approvals = Approvals(store, notify=push, guarded={"slack.dm"})
+agent = Agent(LLM.from_env(), tools, approvals=approvals)
 result = agent.run(messages, system=system)          # or agent.stream(...): tool events, text, Done
 approvals.decide(approval_id, "approve", run=tools.run_approved)   # after the app authenticates the click
 ```

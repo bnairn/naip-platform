@@ -101,7 +101,9 @@ approvals.decide(approval_id, "approve", run=lambda p: tools.run_approved(p, ctx
 ```
 
 - `request()` runs `check` first: a reason refuses the action, stores nothing and doesn't notify. Otherwise it
-  stores a `Pending` that expires after `ttl_s` and calls `notify` once.
+  stores a `Pending` that expires after `ttl_s` and calls `notify` once. If `notify` raises, the record is
+  closed as `failed` (detail `NotifyFailed`) and the exception is re-raised: the loop tells the model the tool
+  failed, and a later `decide()` on that id returns `already_handled`, even if the buttons did arrive.
 - `decide()` claims the record atomically through the store and returns `{"status": ...}`: `executed` (with
   `result`), `failed` (with `error`, the exception type), `rejected`, `expired`, `already_handled` or
   `not_found`. The action runs at most once. An expired record is marked `expired` by the claim that finds it.

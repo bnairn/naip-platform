@@ -45,8 +45,8 @@ Every package:
   `__init__.py`.
 
 Versions on `main` (each has a tag and is on PyPI, NP-0017): naip-obs 0.6.0, naip-cost 0.3.0, naip-config
-0.1.1, naip-llm 0.3.0, naip-alerts 0.2.0, naip-neo4j 0.1.1 and naip-evals 0.1.1. naip-agent-kit 0.1.0 is
-released when Bryan merges the PR that adds it (#85); until then it has no tag and is not on PyPI.
+0.1.1, naip-llm 0.3.0, naip-alerts 0.2.0, naip-neo4j 0.1.1, naip-evals 0.1.1 and naip-agent-kit 0.1.0. Its
+PyPI upload needs the pending publisher and `pypi-naip-agent-kit` environment from #86.
 
 ## Packages
 

@@ -8,7 +8,8 @@
 The app owns the store (bucket, database), the transport (buttons, push links) and authentication. The kit owns
 the state machine: pending -> processing (atomic claim) -> executed | failed | rejected, or pending -> expired.
 A record left in `processing` by a crash stays there: the action never runs twice, and never runs at all
-without a new request.
+without a new request. If `notify` raises, `request()` closes the record as failed before re-raising, so an
+action the caller was told failed can't be approved later.
 
 Each transition emits one content-free `approval` event (naip-obs): action, status, seconds_to_decision.
 Payloads are never logged, traced or put on an event.
@@ -123,7 +124,11 @@ class Approvals:
     def request(self, action: str, payload: dict, *, tool: str, description: str,
                 user: str | None = None) -> dict:
         """Queue an action for approval. Returns {"status": "pending_approval", "approval_id", "expires_at"} or
-        {"status": "refused", "reason"} when the app's `check` gives a reason (then nothing is stored)."""
+        {"status": "refused", "reason"} when the app's `check` gives a reason (then nothing is stored).
+
+        If `notify` raises, the record is closed as failed (detail "NotifyFailed") before the exception is
+        re-raised, so a later `decide()` returns already_handled and the action never runs. The caller (the
+        agent loop) reports the tool as failed, which matches what the store allows."""
         if self.check is not None:
             reason = self.check(action, payload)
             if reason:
@@ -134,7 +139,11 @@ class Approvals:
                           description=description, user=user, created_at=now, expires_at=now + self.ttl_s)
         self.store.create(pending)
         _event(action, "requested")
-        self.notify(pending)
+        try:
+            self.notify(pending)
+        except Exception as e:
+            self._close_unnotified(pending, type(e).__name__)
+            raise
         return {"status": "pending_approval", "approval_id": pending.id, "expires_at": pending.expires_at}
 
     def decide(self, approval_id: str, decision: Literal["approve", "reject"],
@@ -176,6 +185,22 @@ class Approvals:
         _event(p.action, "executed", waited)
         self._outcome(p, "executed", "")
         return {"status": "executed", "approval_id": approval_id, "result": result}
+
+    def _close_unnotified(self, pending: Pending, kind: str) -> None:
+        """`notify` raised: close the record as failed so it can never be approved. The notice may still have
+        reached Bryan (a post that timed out on the response); its buttons then get already_handled."""
+        _log.warning("approval notify for %s failed (%s); the request is closed", pending.action, kind)
+        try:
+            claim = self.store.claim(pending.id, self.clock())
+            if claim.reason == "claimed":
+                self.store.finish(pending.id, "failed", "NotifyFailed")
+        except Exception as e:  # noqa: BLE001 - keep the notify error; the store error is logged by type
+            _log.warning("could not close approval for %s (%s)", pending.action, type(e).__name__)
+            return
+        if claim.reason == "claimed":
+            _event(pending.action, "failed")
+        elif claim.reason == "expired":
+            _event(pending.action, "expired")
 
     def _outcome(self, pending: Pending, status: str, detail: str) -> None:
         if self.notify_outcome is None:

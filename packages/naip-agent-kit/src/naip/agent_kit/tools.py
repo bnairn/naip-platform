@@ -206,11 +206,13 @@ class ToolRegistry:
 
     def specs(self, backend: str, ctx: Any = None) -> list[dict]:
         """Tool definitions for "anthropic" (Messages API) or "openai" (chat completions)."""
+        return self._specs(backend, self.available(ctx))
+
+    def _specs(self, backend: str, tools: list[Tool]) -> list[dict]:
         if backend not in BACKENDS:
             raise ValueError(f"backend must be one of {BACKENDS}, not {backend!r}")
         if backend == "openai" and self._provider:
             raise ValueError("provider tools (e.g. web search) work only on the Anthropic backend")
-        tools = self.available(ctx)
         if backend == "anthropic":
             return [{"name": t.name, "description": t.description, "input_schema": t.parameters}
                     for t in tools] + [dict(p) for p in self._provider]

@@ -145,8 +145,9 @@ class Agent:
         yield Done(result)
 
     def _steps(self, msgs: list, system: Any, ctx: Any, user: str | None, streaming: bool) -> Iterator[Any]:
-        specs = self.tools.specs(self.wire.name, ctx)
-        offered = {t.name for t in self.tools.available(ctx)}
+        available = self.tools.available(ctx)          # each tool's available(ctx) is called once per run
+        specs = self.tools._specs(self.wire.name, available)
+        offered = {t.name for t in available}
         offer = {"tools": specs} if specs else {}
         calls: list[CallRecord] = []
         steps, last_text = 0, ""

@@ -22,7 +22,8 @@
 - `naip.agent_kit.approvals`: `Approvals` (`request`, `decide`, `needs_approval`, `guarded` and
   `always_guarded` actions, a `check` hook that refuses before anything is stored, `notify` and
   `notify_outcome`, 24 h expiry), the `ApprovalStore` protocol with an atomic `claim()`, and `MemoryStore`.
-  A guarded tool never runs inside the loop; with no gate configured it refuses.
+  A guarded tool never runs inside the loop; with no gate configured it refuses. If `notify` raises, the
+  request is closed as failed before the error propagates, so it can't be approved later.
 - Tracing: one naip-obs `step` span per run and a `tool` span per call; arguments and results go on spans only
   when naip-obs payload capture is on. A new content-free `approval` event (`action`, `status`,
   `seconds_to_decision`) for each approval transition.

@@ -243,6 +243,52 @@ def test_notify_outcome_failure_does_not_undo_the_decision(caplog):
     assert store.get(aid).status == "executed" and SENTINEL not in caplog.text
 
 
+@pytest.mark.parametrize("shape", SHAPES)
+def test_a_failing_notify_closes_the_request_so_it_can_never_run(shape, monkeypatch, caplog):
+    # A push that went out and then timed out: the model is told the tool failed, so the record must not stay
+    # approvable, or a retry would leave two records for one action.
+    mem = install_events(monkeypatch)
+    sent = []
+
+    def timed_out(p):
+        sent.append(p.id)
+        raise TimeoutError("read timed out " + SENTINEL)
+
+    ran: list = []
+    store = MemoryStore()
+    approvals = Approvals(store, timed_out, guarded={"slack.dm"}, clock=Clock())
+    llm = FakeLLM([Reply(calls=[Call("send_dm", {"name": "Ana", "text": SENTINEL})]), Reply("Sorry.")],
+                  backend=shape)
+    result = Agent(llm, guarded_tools(ran), approvals=approvals).run(USER)
+    assert tool_results(shape, result.messages)[0][1] == "The tool failed (TimeoutError)."
+    assert result.calls[0].ok is False and result.calls[0].approval_id is None
+    [p] = store.all()
+    assert p.id == sent[0] and p.status == "failed" and store.details[p.id] == "NotifyFailed"
+    assert approvals.decide(p.id, "approve", run=lambda q: ran.append(q))["status"] == "already_handled"
+    assert ran == []
+    assert [r["status"] for r in event_records(mem, "approval")] == ["requested", "failed"]
+    assert SENTINEL not in caplog.text
+
+
+def test_a_failing_notify_still_raises_when_the_store_cannot_close_the_record(caplog):
+    class Broken(MemoryStore):
+        def claim(self, approval_id, now):
+            raise OSError("store down")
+
+    def down(p):
+        raise ConnectionError("push down")
+
+    approvals = Approvals(Broken(), down)
+    with pytest.raises(ConnectionError):
+        queued(approvals)
+    assert "could not close approval" in caplog.text and "store down" not in caplog.text
+
+    ttl0 = Approvals(MemoryStore(), down, ttl_s=0, clock=Clock())   # already expired: closed as expired
+    with pytest.raises(ConnectionError):
+        queued(ttl0)
+    assert [p.status for p in ttl0.store.all()] == ["expired"]
+
+
 def test_memory_store_rejects_duplicates_and_a_store_must_return_the_record():
     approvals, store, _ = gate()
     aid = queued(approvals)
