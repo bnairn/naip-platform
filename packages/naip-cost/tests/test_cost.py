@@ -52,8 +52,9 @@ def test_unknown_model_costs_zero_and_warns_once(caplog):
 def test_every_model_our_apps_use_is_priced():
     in_use = ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5", "claude-opus-4-8", "claude-sonnet-4-6",
               "claude-haiku-4-5", "text-embedding-3-small", "gpt-4o", "gpt-4o-mini",
-              "openai/gpt-4o", "openai/gpt-4o-mini"]
-    assert all(price_for(m) for m in in_use)
+              "openai/gpt-4o", "openai/gpt-4o-mini", "grok-4.20", "x-ai/grok-4.20"]
+    assert [m for m in in_use if price_for(m) is None] == []
+    assert price_for("x-ai/grok-4.20") is MODEL_PRICES["grok-4.20"]
     assert price_for("anthropic/claude-opus-5-5") is MODEL_PRICES["claude-opus-5-5"]
     assert price_for("anthropic/claude-sonnet-4-6") is MODEL_PRICES["claude-sonnet-4-6"]
     assert price_for("openai/gpt-4o-mini") is MODEL_PRICES["gpt-4o-mini"]
@@ -66,6 +67,26 @@ def test_openai_chat_prices_count_cached_input():
              "prompt_tokens_details": {"cached_tokens": 400_000}}
     assert compute_cost("gpt-4o-mini", usage) == pytest.approx(0.18)
     assert compute_cost("openai/gpt-4o", input_tokens=1_000_000, output_tokens=1_000_000) == pytest.approx(12.50)
+
+
+def test_grok_price_from_openrouter():
+    # OpenRouter's models API, 2026-12-16 (issue #57): $1.25 in, $2.50 out, $0.20 cached input per MTok.
+    # 1M prompt tokens of which 500K cached, 200K completion: 0.5*1.25 + 0.5*0.20 + 0.2*2.50
+    usage = {"prompt_tokens": 1_000_000, "completion_tokens": 200_000,
+             "prompt_tokens_details": {"cached_tokens": 500_000}}
+    assert compute_cost("x-ai/grok-4.20", usage) == pytest.approx(1.225)
+
+
+@pytest.mark.parametrize(("model", "rate"), [
+    # Voyage's pricing page and OpenRouter's models API for OpenAI, both read 2026-12-16 (issue #76)
+    ("voyage-4-large", 0.12), ("voyage-4", 0.06), ("voyage-4-lite", 0.02),
+    ("voyage-3-large", 0.18), ("voyage-3.5", 0.06), ("voyage-3.5-lite", 0.02),
+    ("text-embedding-3-small", 0.02), ("text-embedding-3-large", 0.13),
+])
+def test_embedding_models_charge_input_only(model, rate):
+    usage = {"input_tokens": 250_000, "output_tokens": 1_000}
+    assert compute_cost(model, usage) == pytest.approx(250_000 * rate / 1e6)
+    assert price_for(model).output == 0.0
 
 
 def test_haiku_5_5_long_prompts_use_the_long_context_rate():

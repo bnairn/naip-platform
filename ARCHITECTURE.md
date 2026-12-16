@@ -25,13 +25,14 @@ installed on the naip-agents VM, the uptime timer in `deploy/vm/`. It holds:
    naip-evals (CI only; optional naip-cost, naip-llm)
    naip-config (no naip deps): naip-obs, naip-llm, naip-alerts, naip-neo4j and naip-embeddings read the environment through it
    naip-neo4j ──► naip-config; ──(optional)──► naip-obs step spans; ──► Neo4j / Aura (neo4j driver)
+   naip-agent-kit ──► naip-llm (every model call), naip-obs (step/tool spans, `approval` events), pydantic
    naip-embeddings ──► naip-obs llm spans/events, naip-cost, naip-config; ──► OpenAI (or compatible) / Voyage
 ```
 
 ## The workspace
 
 One `uv` workspace (root `pyproject.toml`, `members = ["packages/*"]`). The root project `naip-platform`
-(version `0.0.0`, never released) depends on all eight packages as workspace sources (naip-config with its
+(version `0.0.0`, never released) depends on all nine packages as workspace sources (naip-config with its
 `settings` extra) so one `uv sync --locked` installs everything for tests. One `uv.lock` covers the workspace. `[tool.uv] exclude-newer = "7 days"` keeps
 the resolver off anything published in the last week.
 
@@ -45,7 +46,8 @@ Every package:
   `__init__.py`.
 
 Versions on `main` (each has a tag and is on PyPI, NP-0017): naip-obs 0.6.0, naip-cost 0.3.0, naip-config
-0.1.1, naip-llm 0.3.0, naip-alerts 0.2.0, naip-neo4j 0.1.1 and naip-evals 0.1.1. naip-embeddings 0.1.0
+0.1.1, naip-llm 0.3.0, naip-alerts 0.2.0, naip-neo4j 0.1.1, naip-evals 0.1.1 and naip-agent-kit 0.1.0. Its
+PyPI upload needs the pending publisher and `pypi-naip-agent-kit` environment from #86. naip-embeddings 0.1.0
 arrived with its version (#77), so the merge that added it tagged and published it.
 
 ## Packages
@@ -108,6 +110,7 @@ and naip-control's `tools/outcomes.py`.
 | `llm` | `llm()` exit (and so every naip-llm attempt and every naip-embeddings request, which has `tokens_out=0`) | `purpose`, `name` (same value), `status`, `error_type`, `duration_s`, `trace_id`, `model`, `tokens_in`, `tokens_out`, `tokens_cache_read`, `tokens_cache_write`, `cost_usd` (the last five only after `record_usage()`) |
 | `tool` | `tool()` exit | `name`, `status`, `error_type`, `duration_s`, `trace_id` |
 | `http` | `record_request()` / `RequestEvents` | `route` (template, `other` when unmatched), `method`, `status_code`, `status` (`error` when ≥ 500), `duration_s`, `request_id` (from `RequestEvents`, or when passed to `record_request()`) |
+| `approval` | naip-agent-kit `Approvals.request()` / `decide()`, once per transition | `action`, `status` (`requested`, `refused`, `approved`, `rejected`, `executed`, `failed`, `expired`), `seconds_to_decision` (from the request to the decision; decisions and expiry only). Never the payload, the description or the user |
 | `uptime` | `scripts/uptime.py` and `.github/workflows/uptime.yml` (not the library) | `target`, `status` (`ok` when the HTTP code matches the expected one), `status_code` (`000` when no HTTP answer came back), `duration_s`, `source` (`vm` or `github`); `component = "uptime-check"`, `environment = "production"` |
 
 `step()` opens a span but emits no event. No package emits an `eval` event: `tools/outcomes.py` queries
@@ -120,10 +123,10 @@ No event carries prompt, response, message or user text, and `http` never carrie
 
 The one price table, usage normalisation, a ledger and a budget guard. No dependencies.
 
-- `pricing.py`: `MODEL_PRICES` (USD per million tokens), `PRICES_AS_OF` (`"2026-11-03"`), `ModelPrice`,
-  `LongContextTier`, `price_for()`. Cache reads default to 0.1× input, 5-minute writes 1.25×, 1-hour writes 2×,
+- `pricing.py`: `MODEL_PRICES` (USD per million tokens: Claude, OpenAI chat, xAI Grok, and OpenAI and Voyage embeddings,
+  which are input only), `PRICES_AS_OF` (`"2026-12-16"`), `ModelPrice`, `LongContextTier`, `price_for()`. Cache reads default to 0.1× input, 5-minute writes 1.25×, 1-hour writes 2×,
   unless a model lists its own cache-read rate. A long-context tier (Haiku 5.5 above 100K prompt tokens) reprices
-  the whole call. The module docstring cites the source. `price_for()` also resolves OpenRouter-style
+  the whole call. The module docstring cites each source with a date. `price_for()` also resolves OpenRouter-style
   `anthropic/`, `openai/` and `x-ai/` ids to the bare id (`PROVIDER_PREFIXES`).
 - `usage.py`: `Usage`, `normalize_usage()` (Anthropic usage including the 5m/1h cache-write split, OpenAI usage
   including cached tokens, or a dict), `compute_cost(model, usage=None, **tokens)` (token keywords are the
@@ -256,6 +259,41 @@ one `llm` event, `tokens_out=0`, cost from naip-cost); a budget guard is checked
 events or logs, whatever `NAIP_CAPTURE_PAYLOADS` says. `from_env()` reads `NAIP_EMBED_*`, `OPENAI_API_KEY` and
 `VOYAGE_API_KEY` through naip-config's readers by string literal, so it runs on naip-config 0.1.1.
 
+### naip-agent-kit (`packages/naip-agent-kit`)
+
+One model-driven tool loop, a tool registry and an approval gate (PRD `docs/prd/72-naip-agent-kit.md`). Deps:
+`naip-llm>=0.3.0`, `naip-obs>=0.6.0`, `pydantic>=2.7`; it imports no provider SDK, web framework or agent framework
+(a test scans the source).
+
+- `agent.py`: `Agent(llm, tools, ...)` with `run()` (returns `AgentResult`: `text`, `stop`, `steps`, `calls`,
+  `messages`) and `stream()` (yields `ToolStarted`, `ToolFinished`, text deltas, `Done`). Every step that offers
+  tools is an `llm.call(..., raise_on_truncation=False)`; text streams through `llm.stream` only from `finalize`
+  or a call without tools (`on_max_steps="final_call"`, `fallback_without_tools`), because naip-llm's OpenAI
+  stream drops tool-call deltas. `stop` is `done`, `max_steps`, `refused` (naip-llm raised `Refused`) or
+  `truncated` (`max_tokens` / `length`; that response's tool calls don't run). `fallback_without_tools` covers
+  `ModelUnavailable` only. Bad tool calls and tool exceptions become error results naming the field or the
+  exception type; results are cut to `max_result_chars`.
+- `_wire.py`: private adapters for the two formats, chosen by `llm.backend.name` (`"anthropic"`: Messages
+  `tool_use`/`tool_result` blocks, all results in one user message, `pause_turn` sent back unchanged; any other
+  name: chat-completions `tool_calls` and one `tool` message per result). Responses are read as objects or dicts.
+  A call without tools keeps the tool definitions with `tool_choice: none` on Anthropic and drops them on OpenAI.
+- `tools.py`: `Tool`, `ToolRegistry` (`@tool` builds the schema from type hints and the `Args:` docstring and
+  validates arguments against the signature with pydantic; keyword-only `ctx`; `available(ctx)`;
+  `add_provider_tool()` for Anthropic server tools, refused by `specs("openai")` and by `Agent` on an
+  OpenAI-shaped LLM; `run_approved(pending, ctx=...)`).
+- `approvals.py`: `Approvals` (`request()` runs the app's `check`, stores a `Pending` that expires after `ttl_s`
+  and calls `notify`; `decide()` claims atomically through the store and runs the action at most once),
+  `ApprovalStore` (protocol: `create`, `claim`, `finish`), `Pending`, `Claim`, `MemoryStore`. A guarded tool
+  never runs in the loop, and with no gate it refuses. A record a crash leaves in `processing` stays there.
+- `testing.py`: `FakeLLM`, a real naip-llm `LLM` over a scripted backend in either shape, recording each request.
+
+Tracing: one `step` span named `agent` per run (purpose, steps, tool calls, stop) and one naip-obs `tool` span
+per call, so each call also produces a `tool` event. A failed call raises `ToolCallFailed` (carrying only the
+kind) inside its span, so the `tool` event has `status = "error"` and `error_type = "ToolCallFailed"`. Arguments
+and results go on spans only through naip-obs's `input()`/`output()`, which need payload capture. The `approval`
+event is in the schema above. Apps keep their stores, transports (Slack buttons, signed links) and executors;
+each app's migration is its own PR in that app's repo.
+
 ### Dependencies between packages
 
 | Package | Imports at runtime |
@@ -267,9 +305,11 @@ events or logs, whatever `NAIP_CAPTURE_PAYLOADS` says. `from_env()` reads `NAIP_
 | naip-alerts | naip-config (declared) |
 | naip-config | nothing (`settings` extra: `pydantic-settings`) |
 | naip-neo4j | naip-config (declared); naip-obs, optional (`try: import`) |
+| naip-agent-kit | naip-llm and naip-obs (declared); naip-cost only through naip-llm |
 | naip-embeddings | naip-obs, naip-cost and naip-config (declared dependencies) |
 
-naip-llm, naip-obs, naip-alerts, naip-neo4j and naip-embeddings declare naip dependencies, with `>=` lower bounds; the apps
+naip-llm, naip-obs, naip-alerts, naip-neo4j, naip-agent-kit and naip-embeddings declare naip dependencies, with `>=`
+lower bounds; the apps
 require ranges and `uv.lock` pins the exact versions. The `cost` extra on naip-obs and the `llm` extra on
 naip-evals are empty markers: the app requires the other package itself.
 
@@ -407,3 +447,4 @@ All third-party actions are pinned to commit SHAs. Tests use fakes; nothing call
   this repo. New packages are specified in issues instead (naip-config #32, naip-neo4j #33).
 - The apps' move onto naip-neo4j: one PR per app in its own repo, filed separately (#33). The same for
   naip-embeddings (#68).
+- The apps' move onto naip-agent-kit: one `needs-approval` issue and PR per app in its own repo (#72).

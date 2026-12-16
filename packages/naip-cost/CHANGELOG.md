@@ -1,6 +1,18 @@
 # naip-cost changelog
 
 ## Unreleased
+- Price for `grok-4.20` (`x-ai/grok-4.20` through OpenRouter): $1.25 input, $2.50 output, $0.20 cached input
+  per MTok, from OpenRouter's public models API read 2026-12-16; no cache-write price is listed. Companion's
+  production model was recorded at $0 whenever OpenRouter didn't report a charge.
+- `gpt-4o` and `gpt-4o-mini` prices confirmed on 2026-12-16 against the same API (it passes through OpenAI's
+  list prices); unchanged.
+- Voyage embedding prices (input only, per MTok), from Voyage's pricing page read 2026-12-16: `voyage-4-large`
+  $0.12, `voyage-4` $0.06, `voyage-4-lite` $0.02, and the older `voyage-3-large` $0.18, `voyage-3.5` $0.06,
+  `voyage-3.5-lite` $0.02. Without them a Voyage embedding call was recorded at $0. The voyage-4 free-token
+  allowance is ignored; every model is priced at list.
+- `text-embedding-3-small` ($0.02) and `text-embedding-3-large` ($0.13) re-checked on 2026-12-16 against
+  OpenRouter's models API (OpenAI's list price): unchanged. `PRICES_AS_OF` is now `2026-12-16`; the module
+  docstring dates each source (Anthropic figures are still from 2026-11-03).
 - Prices for `gpt-4o` ($2.50/$10.00, cached input $1.25 per MTok) and `gpt-4o-mini` ($0.15/$0.60, cached
   $0.075), OpenAI's list prices. Without them these calls were recorded at $0 unless the provider reported a
   charge.
