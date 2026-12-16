@@ -277,8 +277,8 @@ imported only when a provider builds its client.
 - `providers.py`: the `Provider` protocol (`name`, `cache_id`, `uses_input_type`, `max_batch_inputs`,
   `max_batch_tokens`, `embed()`), `OpenAIProvider` (OpenAI or a compatible `base_url`), `VoyageProvider`,
   `FakeProvider` (tests), `ProviderResponse`.
-- `cache.py`: `cache_key()`, the `Cache` protocol, `MemoryCache` (default, LRU of 10,000), `SqliteCache` (one
-  table `embeddings(key, vector)`), `NoCache`.
+- `cache.py`: `cache_key()`, the `Cache` protocol, `MemoryCache` (default: an LRU of `array('d')` vectors bounded
+  by `max_bytes`, 32 MiB, and `maxsize`, 10,000), `SqliteCache` (one table `embeddings(key, vector)`), `NoCache`.
 - `_truncate.py`: model token limits and `truncate()`: exact with `tiktoken` for OpenAI models, else 3
   characters per token (also when `tiktoken` can't load, with one warning per process).
 - `errors.py`: `EmbeddingError` (wrong vector count) and `ProviderError` (the provider rejected a request; the

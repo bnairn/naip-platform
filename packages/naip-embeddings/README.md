@@ -57,7 +57,11 @@ compatible endpoint and `"voyage"`. `input_type` is keyed only for providers who
 (Voyage); for OpenAI it is `null`, so a query and a document with the same text share one entry. The text
 itself is never stored.
 
-- `MemoryCache(maxsize=10_000)`: the default, a thread-safe LRU.
+- `MemoryCache(maxsize=10_000, max_bytes=32 * 1024 * 1024)`: the default, a thread-safe LRU that evicts once
+  it holds `maxsize` vectors or its estimate (`nbytes`) passes `max_bytes`. Vectors are stored as `array('d')`,
+  about 12.7 KB per 1536-dimension vector with its key, so the default holds about 2,600 of them (about 1,300
+  at 3072 dimensions) in at most 32 MiB. `max_bytes=None` bounds by count alone. A long-running process that
+  embeds a large backlog stays within the bound; pass a smaller `max_bytes` for a tight container.
 - `SqliteCache(path)`: one table `embeddings(key TEXT PRIMARY KEY, vector BLOB)`, for batch jobs that re-run.
 - `NoCache()`: off.
 

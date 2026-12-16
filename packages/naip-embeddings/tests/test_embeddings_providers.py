@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import gc
 import sqlite3
 import sys
+import tracemalloc
 import types
 from types import SimpleNamespace
 from typing import ClassVar
@@ -12,7 +14,7 @@ import pytest
 
 from naip.config import ConfigError
 from naip.embeddings import Embedder
-from naip.embeddings.cache import MemoryCache, NoCache, SqliteCache, from_spec
+from naip.embeddings.cache import DEFAULT_MAX_BYTES, MemoryCache, NoCache, SqliteCache, from_spec
 from naip.embeddings.providers import FakeProvider, OpenAIProvider, Provider, VoyageProvider, openai_cache_id
 
 MODEL = "text-embedding-3-small"
@@ -158,6 +160,53 @@ def test_memory_cache_evicts_the_least_recently_used():
     assert set(cache.get_many(["a", "b", "c"])) == {"a", "c"} and len(cache) == 2
     with pytest.raises(ValueError):
         MemoryCache(maxsize=0)
+    with pytest.raises(ValueError):
+        MemoryCache(max_bytes=0)
+
+
+def test_memory_cache_evicts_by_bytes_and_keeps_its_count_right():
+    probe = MemoryCache()
+    probe.put_many({"a": [0.5] * 100})
+    entry = probe.nbytes
+    cache = MemoryCache(max_bytes=entry * 2)
+    cache.put_many({"a": [0.5] * 100, "b": [1.5] * 100})
+    cache.get_many(["a"])
+    cache.put_many({"c": [2.5] * 100})
+    assert set(cache.get_many(["a", "b", "c"])) == {"a", "c"} and cache.nbytes == entry * 2
+    cache.put_many({"a": [3.5] * 100})            # replacing a key doesn't count it twice
+    assert len(cache) == 2 and cache.nbytes == entry * 2 and cache.get_many(["a"])["a"] == [3.5] * 100
+    cache.put_many({"big": [0.0] * 1000})         # bigger than the bound on its own: not kept
+    assert len(cache) == 0 and cache.nbytes == 0
+    unbounded = MemoryCache(maxsize=3, max_bytes=None)
+    unbounded.put_many({str(i): [0.0] * 5000 for i in range(4)})
+    assert len(unbounded) == 3
+
+
+def test_memory_cache_returns_exact_floats_as_lists():
+    cache = MemoryCache()
+    vec = [0.1, -2.5e-300, 1 / 3, 7.0]
+    cache.put_many({"k": vec})
+    got = cache.get_many(["k"])["k"]
+    assert type(got) is list and got == vec
+
+
+def test_default_embedder_cache_stays_under_its_documented_bound():
+    """Issue #94: in 0.1.0 a full default cache of 1536-dim vectors took about 490 MB."""
+    cache = Embedder(FakeProvider(), MODEL).cache
+    assert isinstance(cache, MemoryCache) and cache.max_bytes == DEFAULT_MAX_BYTES == 32 * 1024 * 1024
+    gc.collect()
+    tracemalloc.start()
+    try:
+        base = tracemalloc.get_traced_memory()[0]
+        for start in range(0, 10_000, 500):           # the full default maxsize, 500 vectors at a time
+            cache.put_many({f"{i:064x}": [i / 7.0] * 1536 for i in range(start, start + 500)})
+        gc.collect()
+        held = tracemalloc.get_traced_memory()[0] - base
+    finally:
+        tracemalloc.stop()
+    assert cache.nbytes <= DEFAULT_MAX_BYTES
+    assert 2_400 <= len(cache) <= 2_800           # the documented "about 2,600"
+    assert held <= DEFAULT_MAX_BYTES, f"{held / 2**20:.1f} MiB held"
 
 
 def test_cache_specs(tmp_path):

@@ -88,7 +88,7 @@ class Embedder:
         if not model:
             raise ValueError("model is required")
         self.provider, self.model, self.dimensions = provider, model, dimensions
-        self.cache: Cache = cache if cache is not None else MemoryCache(maxsize=10_000)
+        self.cache: Cache = cache if cache is not None else MemoryCache()
         self.max_tokens = max_tokens if max_tokens is not None else _truncate.default_max_tokens(model)
         limit = provider.max_batch_inputs
         self.batch_size = max(1, min(batch_size, limit) if batch_size is not None else limit)
