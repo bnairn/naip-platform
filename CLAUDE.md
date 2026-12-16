@@ -25,7 +25,7 @@ uv run --locked python scripts/verify.py   # release metadata: changelog heading
 
 ## Layout
 
-- `packages/naip-{obs,cost,llm,evals,alerts,config,neo4j,agent-kit}/`: one library each, with its own
+- `packages/naip-{obs,cost,llm,evals,alerts,config,neo4j,agent-kit,embeddings}/`: one library each, with its own
   `pyproject.toml`, `CHANGELOG.md`, `src/naip/<name>/` (`naip/agent_kit/` for naip-agent-kit) and `tests/`. They share the `naip` namespace package.
 - `template/` + `copier.yml`: the app template (`uvx copier copy --trust gh:bnairn/naip-platform my-app`).
   `template/CLAUDE.md.jinja` is the CLAUDE.md of the generated apps, not of this repo.
@@ -49,7 +49,7 @@ uv run --locked python scripts/verify.py   # release metadata: changelog heading
   and describe the change under a `## Unreleased` heading at the top of the package's `CHANGELOG.md`.
   Changing a package's dependencies in its `pyproject.toml` also starts the workflow, but it tags
   nothing new while the version is unchanged. Say in the PR that it was triggered.
-- **When Bryan releases a version, every pin moves with it**: the package table (README.md:6-12), both
+- **When Bryan releases a version, every pin moves with it**: the package table (README.md:6-15), both
   install blocks in README.md, the template default in `copier.yml` (`naip_obs`, `naip_cost`, ...), and
   the tag names quoted in `docs/RELEASING.md`. The workflow updates the downstream apps but not the
   template, so a missed `copier.yml` pin gives new apps the old version. Grep for the old version.

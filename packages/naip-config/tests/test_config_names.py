@@ -8,9 +8,12 @@ from pathlib import Path
 from naip.config import names
 
 PACKAGES = Path(__file__).resolve().parents[2]
-# A package reads a variable either by its constant (``names.NAIP_LLM_TIMEOUT``) or by a string literal.
+# A package reads a variable either by its constant (``names.NAIP_LLM_TIMEOUT``) or by a string literal, through
+# os.environ, a local ``_env``/``_bool`` helper, or naip-config's readers (``env_str("NAIP_EMBED_MODEL")``: what
+# naip-embeddings does, so it works with naip-config releases that don't have its constants).
 READ_RE = re.compile(r"""\bnames\.([A-Z][A-Z0-9_]*)\b"""
-                     r"""|(?:environ\.get|getenv|\b_?env|\b_bool)\(\s*["']([A-Z][A-Z0-9_]*)["']""")
+                     r"""|(?:environ\.get|getenv|\b_?env(?:_str|_int|_float|_bool|_list)?|\b_bool)"""
+                     r"""\(\s*["']([A-Z][A-Z0-9_]*)["']""")
 
 # Every name, listed by hand. Changing one is a breaking change for every app that sets it.
 EXPECTED = {
@@ -24,6 +27,8 @@ EXPECTED = {
     "NAIP_ALERT_NTFY_URL", "NAIP_ALERT_NTFY_TOKEN", "NAIP_ALERT_SLACK_WEBHOOK", "NAIP_ALERT_HISTORY_PATH",
     "NAIP_ALERT_QUIET_HOURS", "NAIP_ALERT_TZ", "NAIP_HEARTBEAT_URL",
     "NEO4J_URI", "NEO4J_USERNAME", "NEO4J_PASSWORD", "NEO4J_DATABASE",
+    "NAIP_EMBED_PROVIDER", "NAIP_EMBED_MODEL", "NAIP_EMBED_DIMENSIONS", "NAIP_EMBED_BASE_URL", "NAIP_EMBED_CACHE",
+    "OPENAI_API_KEY", "VOYAGE_API_KEY",
 }
 
 EXPECTED_DEFAULTS = {
@@ -35,6 +40,8 @@ EXPECTED_DEFAULTS = {
     "OPENROUTER_BASE_URL": "https://openrouter.ai/api/v1",
     "NAIP_ALERT_TZ": "UTC",
     "NEO4J_DATABASE": "neo4j",
+    "NAIP_EMBED_PROVIDER": "openai",
+    "NAIP_EMBED_CACHE": "memory",
 }
 
 
@@ -64,7 +71,7 @@ def test_the_scan_sees_the_package_sources():
     # Guard the guard: if the glob or the regex stops matching, the checks below would pass vacuously.
     read = _names_read_by_packages()
     assert {"NAIP_LLM_TIMEOUT", "NAIP_ALERT_TZ", "LANGFUSE_SECRET_KEY", "NAIP_HEARTBEAT_URL",
-            "OPENROUTER_API_KEY"} <= read
+            "OPENROUTER_API_KEY", "NAIP_EMBED_MODEL", "NAIP_EMBED_DIMENSIONS"} <= read
 
 
 def test_every_variable_a_package_reads_has_a_constant():

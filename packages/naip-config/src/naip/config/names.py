@@ -1,7 +1,7 @@
 """The environment variable names the naip packages read, as constants.
 
 Import a name instead of typing the string, so a typo is an ImportError rather than a variable nobody
-sets. The names and defaults match what naip-obs, naip-cost, naip-llm and naip-alerts read today; a
+sets. The names and defaults match what naip-obs, naip-llm, naip-alerts and naip-embeddings read today; a
 rename here fails ``tests/test_config_names.py``.
 
 ``DEFAULTS`` holds the fixed default of each variable that has one. Defaults that depend on other
@@ -51,6 +51,15 @@ NAIP_ALERT_QUIET_HOURS = "NAIP_ALERT_QUIET_HOURS"
 NAIP_ALERT_TZ = "NAIP_ALERT_TZ"
 NAIP_HEARTBEAT_URL = "NAIP_HEARTBEAT_URL"
 
+# naip-embeddings (reads them as string literals, so it works with naip-config releases that predate these)
+NAIP_EMBED_PROVIDER = "NAIP_EMBED_PROVIDER"      # openai | voyage
+NAIP_EMBED_MODEL = "NAIP_EMBED_MODEL"            # default: text-embedding-3-small for openai, voyage-3.5 for voyage
+NAIP_EMBED_DIMENSIONS = "NAIP_EMBED_DIMENSIONS"  # default: unset (the model's own size)
+NAIP_EMBED_BASE_URL = "NAIP_EMBED_BASE_URL"      # an OpenAI-compatible endpoint; default: OpenAI's API
+NAIP_EMBED_CACHE = "NAIP_EMBED_CACHE"            # memory | none | sqlite:<path>
+OPENAI_API_KEY = "OPENAI_API_KEY"
+VOYAGE_API_KEY = "VOYAGE_API_KEY"
+
 # naip-cost reads no environment variables.
 
 # Neo4j (apps; naip.config.settings.Neo4jConfig)
@@ -68,6 +77,8 @@ DEFAULTS: dict[str, str] = {
     OPENROUTER_BASE_URL: "https://openrouter.ai/api/v1",
     NAIP_ALERT_TZ: "UTC",
     NEO4J_DATABASE: "neo4j",
+    NAIP_EMBED_PROVIDER: "openai",
+    NAIP_EMBED_CACHE: "memory",
 }
 
 ALL_NAMES: tuple[str, ...] = tuple(
