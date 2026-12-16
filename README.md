@@ -6,7 +6,7 @@ versioned packages. New packages are specified in issues labelled `enhancement`.
 | Package | What | Version |
 |---|---|---|
 | [`naip-obs`](packages/naip-obs) | Structured logs, OpenTelemetry traces, LLM spans with tokens and cost; Langfuse via OTLP | 0.6.0 |
-| [`naip-cost`](packages/naip-cost) | The one dated price table, usage normalisation, cost ledger with attribution, budget guard | 0.3.0 |
+| [`naip-cost`](packages/naip-cost) | The one dated price table, usage normalisation, cost ledger with attribution, budget guard | 0.3.1 |
 | [`naip-llm`](packages/naip-llm) | One client for every app: Anthropic or OpenRouter/OpenAI, fallbacks, guardrails, cost | 0.3.0 |
 | [`naip-evals`](packages/naip-evals) | CI regression checks: prompt cache, routing, cost, latency, tools, output | 0.1.1 |
 | [`naip-alerts`](packages/naip-alerts) | ntfy and Slack pages, quiet hours, JSONL history, dead-man's-switch heartbeats | 0.2.0 |
@@ -23,7 +23,7 @@ and naip-agent-kit in an app that runs a model-driven tool loop:
 
 ```
 naip-obs>=0.6.0,<0.7
-naip-cost>=0.3.0,<0.4
+naip-cost>=0.3.1,<0.4
 naip-agent-kit>=0.1.0,<0.2
 naip-embeddings[openai]>=0.1.0,<0.2   # only in an app that embeds text ([voyage] for Voyage)
 ```
@@ -122,7 +122,7 @@ Install in an app from PyPI (the runtime packages, and naip-evals in the dev gro
 
 ```
 naip-obs>=0.6.0,<0.7
-naip-cost>=0.3.0,<0.4
+naip-cost>=0.3.1,<0.4
 naip-llm>=0.3.0,<0.4
 naip-evals>=0.1.1,<0.2
 naip-alerts>=0.2.0,<0.3

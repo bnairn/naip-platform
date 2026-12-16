@@ -1,6 +1,6 @@
 # naip-cost changelog
 
-## Unreleased
+## 0.3.1 (2026-12-16)
 - Price for `grok-4.20` (`x-ai/grok-4.20` through OpenRouter): $1.25 input, $2.50 output, $0.20 cached input
   per MTok, from OpenRouter's public models API read 2026-12-16; no cache-write price is listed. Companion's
   production model was recorded at $0 whenever OpenRouter didn't report a charge.
