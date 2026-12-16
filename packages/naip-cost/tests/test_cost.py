@@ -68,6 +68,18 @@ def test_openai_chat_prices_count_cached_input():
     assert compute_cost("openai/gpt-4o", input_tokens=1_000_000, output_tokens=1_000_000) == pytest.approx(12.50)
 
 
+@pytest.mark.parametrize(("model", "rate"), [
+    # Voyage's pricing page and OpenRouter's models API for OpenAI, both read 2026-12-16 (issue #76)
+    ("voyage-4-large", 0.12), ("voyage-4", 0.06), ("voyage-4-lite", 0.02),
+    ("voyage-3-large", 0.18), ("voyage-3.5", 0.06), ("voyage-3.5-lite", 0.02),
+    ("text-embedding-3-small", 0.02), ("text-embedding-3-large", 0.13),
+])
+def test_embedding_models_charge_input_only(model, rate):
+    usage = {"input_tokens": 250_000, "output_tokens": 1_000}
+    assert compute_cost(model, usage) == pytest.approx(250_000 * rate / 1e6)
+    assert price_for(model).output == 0.0
+
+
 def test_haiku_5_5_long_prompts_use_the_long_context_rate():
     # Up to 100K prompt tokens: $0.10 in; beyond: $0.50 in, $2.50 out (issue #7)
     assert compute_cost("claude-haiku-5-5", input_tokens=150_000) == pytest.approx(0.075)
