@@ -307,7 +307,7 @@ def test_each_request_emits_one_llm_event_with_cost(llm_events):
 
 
 def test_unpriced_model_has_no_cost(llm_events):
-    _, emb = make(model="voyage-3.5")
+    _, emb = make(model="unpriced-embedding-model")   # not voyage-3.5: naip-cost prices Voyage since #84
     res = emb.embed(["hello"])
     assert res.cost_usd is None and res.input_tokens == 1
     assert "cost_usd" not in llm_events()[0]
