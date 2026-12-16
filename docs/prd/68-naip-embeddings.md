@@ -47,9 +47,19 @@ benefit (see open question 2).
    time, and failed inputs come back as `None`. Default `False`, so interactive paths raise.
 5. **Retries:** retryable errors (429, 5xx, connection, timeout) use the provider SDK's own retries
    (`max_retries`, passed through). The package adds no second retry loop.
-6. **Cache:** keyed by `sha256(provider, model, dimensions, truncated text)`. It stores the vector under the
-   hash and never stores the text. In-memory LRU by default; an optional SQLite file cache (standard library)
-   for batch jobs. Cache hits make no request and cost nothing.
+6. **Cache:** keyed by the SHA-256 hex digest of `json.dumps([provider.cache_id, model, dimensions,
+   input_type, truncated_text])`. Encoding the fields as one JSON list means two different tuples can't
+   produce the same bytes. The fields:
+   - `provider.cache_id` is the provider's name plus its endpoint: `"openai"` for OpenAI's own API,
+     `"openai:<base_url host>"` for an OpenAI-compatible endpoint, `"voyage"`. Two endpoints that serve
+     different models under the same name never share an entry, which matters for `SqliteCache`.
+   - `input_type` is in the key because Voyage returns different vectors for `"query"` and `"document"`
+     (without it, `embed_query(text)` would get the cached document vector for a chunk with the same text).
+     A provider that ignores `input_type` (OpenAI) declares `uses_input_type = False`, and the key then
+     holds `null`, so its query and document calls for the same text share one entry.
+
+   It stores the vector under the hash and never stores the text. In-memory LRU by default; an optional
+   SQLite file cache (standard library) for batch jobs. Cache hits make no request and cost nothing.
 7. **Cost and events:** each provider request is a naip-obs `llm()` span with `purpose="embedding"` (or the
    caller's purpose) and `record_usage()`, so it emits the existing `llm` event with `model`, `tokens_in`,
    `tokens_out=0` and `cost_usd` from naip-cost. **No change to the event schema.** An optional naip-cost
@@ -127,6 +137,8 @@ def truncate(text: str, model: str, max_tokens: int | None = None) -> str: ...
 # naip.embeddings.providers
 class Provider(Protocol):
     name: str
+    cache_id: str            # name plus endpoint, e.g. "openai:llm.example.internal"; first field of the cache key
+    uses_input_type: bool    # False: input_type is ignored by the API and keyed as null
     max_batch_inputs: int
     max_batch_tokens: int
     def embed(self, texts: list[str], model: str, *, dimensions: int | None,
@@ -203,7 +215,12 @@ All tests offline, with `FakeProvider` or fake SDK clients. No network, no API k
 - [ ] With `skip_failures=True`, a batch where the fake provider rejects input 3 is retried one at a time,
       and the result has `None` at position 3 and vectors elsewhere. With the default, the error is raised.
 - [ ] A second `embed()` of the same texts sends no request; `cache_hits` equals the input count and
-      `cost_usd` is 0. A different `model` or `dimensions` misses the cache.
+      `cost_usd` is 0. A different `model`, `dimensions`, provider endpoint (`base_url`) or `input_type`
+      misses the cache: with a fake provider that has `uses_input_type=True`, `embed_query(t)` after
+      `embed([t], input_type="document")` sends a request. With `uses_input_type=False`, it hits.
+- [ ] The cache key is the SHA-256 of the JSON-encoded field list: a test shows that two field tuples whose
+      plain concatenations are equal (e.g. model `"a"` + text `"bc"` and model `"ab"` + text `"c"`) get
+      different keys.
 - [ ] `SqliteCache` survives a reopen of the same file; its table holds no column with the input text.
 - [ ] Each provider request produces exactly one naip-obs `llm` event with `purpose`, `model`, `tokens_in`
       and `cost_usd` from naip-cost (checked with an in-memory OTLP log exporter passed to naip-obs's `configure_events`). No event or span attribute
@@ -218,13 +235,15 @@ All tests offline, with `FakeProvider` or fake SDK clients. No network, no API k
 - [ ] A response with fewer vectors than inputs raises `EmbeddingError`.
 - [ ] `from_env()` reads every `NAIP_EMBED_*` variable through naip-config, and naip-config's names test
       lists them.
+- [ ] README.md lists naip-embeddings in its package table and both install blocks.
 - [ ] `ARCHITECTURE.md` gets a naip-embeddings section and dependency-table row. The event schema section is
       unchanged except to say `llm` events also come from naip-embeddings with `tokens_out=0`.
 
 ## Rollout
 
 1. **naip-cost:** Voyage embedding prices with a cited source, under `## Unreleased`. Agent PR.
-2. **naip-embeddings 0.1.0:** the package, its `NAIP_EMBED_*` constants in naip-config, docs. A new package
+2. **naip-embeddings 0.1.0:** the package, its `NAIP_EMBED_*` constants in naip-config, docs (including the
+   README package table and both install blocks, and ARCHITECTURE.md). A new package
    arrives with a version, so merging it is the release: the PR sets `version = "0.1.0"`, is labelled
    `needs-approval`, and Bryan merges it (as with naip-config, #32). `releases/consumers.json` needs no change.
    The template doesn't get it in 0.1.0 (open question 4).
