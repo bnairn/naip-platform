@@ -12,6 +12,7 @@ exclude-newer-span = "P7D"
 
 [manifest]
 members = [
+    "naip-agent-kit",
     "naip-alerts",
     "naip-config",
     "naip-cost",
@@ -694,6 +695,23 @@ wheels = [
 ]
 
 [[package]]
+name = "naip-agent-kit"
+version = "0.1.0"
+source = { editable = "packages/naip-agent-kit" }
+dependencies = [
+    { name = "naip-llm" },
+    { name = "naip-obs" },
+    { name = "pydantic" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "naip-llm", editable = "packages/naip-llm" },
+    { name = "naip-obs", editable = "packages/naip-obs" },
+    { name = "pydantic", specifier = ">=2.7" },
+]
+
+[[package]]
 name = "naip-alerts"
 version = "0.2.0"
 source = { editable = "packages/naip-alerts" }
@@ -799,6 +817,7 @@ name = "naip-platform"
 version = "0.0.0"
 source = { virtual = "." }
 dependencies = [
+    { name = "naip-agent-kit" },
     { name = "naip-alerts" },
     { name = "naip-config", extra = ["settings"] },
     { name = "naip-cost" },
@@ -818,6 +837,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
+    { name = "naip-agent-kit", editable = "packages/naip-agent-kit" },
     { name = "naip-alerts", editable = "packages/naip-alerts" },
     { name = "naip-config", extras = ["settings"], editable = "packages/naip-config" },
     { name = "naip-cost", editable = "packages/naip-cost" },
