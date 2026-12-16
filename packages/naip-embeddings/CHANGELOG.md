@@ -1,5 +1,12 @@
 # naip-embeddings changelog
 
+## Unreleased
+- `MemoryCache` stores vectors as `array('d')` instead of tuples of floats, and takes
+  `max_bytes` (default 32 MiB, `None` for no byte bound) alongside `maxsize` (#94). In 0.1.0 a 1536-dimension
+  vector took about 49 KB, so the default cache of 10,000 could reach about 490 MB; it now takes about 12.7 KB,
+  and the default holds about 2,600 such vectors within 32 MiB. `nbytes` gives the running estimate.
+  `get_many()` still returns `list[float]` with the same values.
+
 ## 0.1.0 (2026-12-16)
 - New package (#77, PRD `docs/prd/68-naip-embeddings.md`): one sync embedding client for the apps. Depends on
   `naip-obs>=0.6.0`, `naip-cost>=0.3.0` and `naip-config>=0.1.0`; extras `openai` (`openai>=2.0`, `tiktoken`)
