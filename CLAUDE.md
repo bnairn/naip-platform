@@ -25,8 +25,9 @@ uv run --locked python scripts/verify.py   # release metadata: changelog heading
 
 ## Layout
 
-- `packages/naip-{obs,cost,llm,evals,alerts,config,neo4j,kg-schema}/`: one library each, with its own `pyproject.toml`,
-  `CHANGELOG.md`, `src/naip/<name>/` and `tests/`. They share the `naip` namespace package.
+- `packages/naip-{obs,cost,llm,evals,alerts,config,neo4j,kg-schema,agent-kit}/`: one library each, with its own
+  `pyproject.toml`, `CHANGELOG.md`, `src/naip/<name>/` (`naip/kg_schema/` for naip-kg-schema, `naip/agent_kit/`
+  for naip-agent-kit) and `tests/`. They share the `naip` namespace package.
 - `template/` + `copier.yml`: the app template (`uvx copier copy --trust gh:bnairn/naip-platform my-app`).
   `template/CLAUDE.md.jinja` is the CLAUDE.md of the generated apps, not of this repo.
 - `scripts/release.py`, `releases/consumers.json`, `.github/workflows/release.yml` and

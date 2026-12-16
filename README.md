@@ -13,15 +13,18 @@ versioned packages. New packages are specified in issues labelled `enhancement`.
 | [`naip-config`](packages/naip-config) | Typed environment readers, one error for every missing variable, redaction, the canonical variable names; pydantic-settings blocks for apps | 0.1.1 |
 | [`naip-neo4j`](packages/naip-neo4j) | One Neo4j driver wrapper, sync and async: Aura-safe defaults, bounded retries, `read`/`write`/`batch`, JSON-safe values | 0.1.1 |
 | [`naip-kg-schema`](packages/naip-kg-schema) | Neo4j schema as code: declared constraints and indexes with drift checks and a duplicate preflight, versioned migrations recorded in the graph, a CLI | 0.1.0 |
+| [`naip-agent-kit`](packages/naip-agent-kit) | One tool loop on naip-llm for both backends, a tool registry with argument validation, an approval gate that fails closed | 0.1.0 |
 
 ## Install in an app
 
 The packages are on PyPI ([NP-0017](decisions/NP-0017-publish-to-pypi.md)). Require each one up to its next
-breaking version; `uv.lock` pins the exact one. Install naip-cost alongside naip-obs to get cost on LLM spans:
+breaking version; `uv.lock` pins the exact one. Install naip-cost alongside naip-obs to get cost on LLM spans,
+and naip-agent-kit in an app that runs a model-driven tool loop:
 
 ```
 naip-obs>=0.6.0,<0.7
 naip-cost>=0.3.0,<0.4
+naip-agent-kit>=0.1.0,<0.2
 naip-kg-schema>=0.1.0,<0.2   # only in an app that owns a Neo4j schema
 ```
 
@@ -126,9 +129,36 @@ naip-alerts>=0.2.0,<0.3
 naip-config[settings]>=0.1.1,<0.2
 naip-neo4j>=0.1.1,<0.2
 naip-kg-schema>=0.1.0,<0.2
+naip-agent-kit>=0.1.0,<0.2
 ```
 
 List only what the app imports: PyPI brings in the naip packages these depend on (naip-config, for most).
+
+## naip-agent-kit: one tool loop and an approval gate
+
+```python
+from naip.agent_kit import Agent, Approvals, ToolRegistry
+from naip.llm import LLM
+
+tools = ToolRegistry()
+
+@tools.tool                                          # schema from type hints and the Args: docstring
+def search_work(query: str) -> str: ...
+
+@tools.tool(action="slack.dm")                       # guarded: queued for approval, never run by the loop
+def send_dm(name: str, text: str) -> str: ...
+
+approvals = Approvals(store, notify=push, guarded={"slack.dm"})
+agent = Agent(LLM.from_env(), tools, approvals=approvals)
+result = agent.run(messages, system=system)          # or agent.stream(...): tool events, text, Done
+approvals.decide(approval_id, "approve", run=tools.run_approved)   # after the app authenticates the click
+```
+
+The same loop runs on the Anthropic and OpenAI-compatible backends. Tool errors reach the model as field names
+or an exception type, never values or exception text; refusals and truncation end the run with a `stop`
+reason. The app keeps its store, its transport (buttons, links) and its executors. `FakeLLM` in
+`naip.agent_kit.testing` scripts either backend's responses for offline tests. Details:
+[`packages/naip-agent-kit`](packages/naip-agent-kit).
 
 ## naip-neo4j: one Neo4j client
 
