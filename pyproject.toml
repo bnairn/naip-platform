@@ -4,9 +4,10 @@ version = "0.0.0"
 description = "Nairn AI Projects: shared, versioned building blocks for every app (uv workspace)"
 requires-python = ">=3.11"
 dependencies = ["naip-obs", "naip-cost", "naip-llm[openai]", "naip-evals", "naip-alerts", "naip-config[settings]",
-                "naip-neo4j"]
+                "naip-neo4j", "naip-agent-kit"]
 
 [tool.uv.sources]
+naip-agent-kit = { workspace = true }
 naip-config = { workspace = true }
 naip-neo4j = { workspace = true }
 naip-obs = { workspace = true }

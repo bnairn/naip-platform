@@ -1,0 +1,138 @@
+# naip-agent-kit
+
+One model-driven tool loop for Nairn AI Projects apps, on a naip-llm `LLM` with the Anthropic or an
+OpenAI-compatible backend; a tool registry that builds schemas and validates arguments; and an approval gate
+for actions that leave the app. Design: [`docs/prd/72-naip-agent-kit.md`](../../docs/prd/72-naip-agent-kit.md).
+
+```bash
+uv add "naip-agent-kit>=0.1.0,<0.2"
+```
+
+## The loop
+
+```python
+from naip.agent_kit import Agent, Approvals, ToolRegistry
+from naip.llm import LLM
+
+tools = ToolRegistry()
+
+@tools.tool
+def search_work(query: str, label: str = "") -> str:
+    """Semantic search across the work graph.
+
+    Args:
+        query: What to look for, in natural language.
+        label: Optional node label to restrict the search.
+    """
+    return wg.call_tool("search_graph", {"query": query, "label": label})
+
+@tools.tool(action="slack.dm", describe=lambda a: f"DM {a['name']}")
+def send_dm(name: str, text: str) -> str:
+    """Send a Slack DM. It is sent only after approval."""
+    return send_team_dm(name, text)          # runs only from approvals.decide()
+
+tools.add_provider_tool({"type": "web_search_20260209", "name": "web_search", "max_uses": 3})  # Anthropic only
+
+approvals = Approvals(MyStore(), notify=post_approval_buttons, guarded={"slack.dm"})
+agent = Agent(LLM.from_env(), tools, approvals=approvals, purpose="chat model call", max_steps=15, effort="medium")
+result = agent.run(messages, system=system)   # result.text, .stop, .steps, .calls, .messages
+```
+
+- **Backends.** `llm.backend.name == "anthropic"` uses the Messages format (tool_use / tool_result blocks); any
+  other name (`openrouter`, `openai`, `ollama`) uses chat completions (`tool_calls` / `tool` messages).
+- **Steps.** `max_steps` (default 10) caps model calls. At the cap, `on_max_steps="stop"` returns the last text
+  with `stop="max_steps"`; `"final_call"` makes one more call that can't use tools.
+- **Errors go to the model, not the log.** An unknown tool, invalid JSON, non-object arguments or arguments that
+  fail the schema give an error result naming the field (never the value); the tool doesn't run. A tool that
+  raises gives `The tool failed (ValueError).`; the log gets the tool name and exception type only. Results are
+  cut to `max_result_chars` (60,000).
+- **Stops.** `stop` is `done`, `max_steps`, `refused` (naip-llm raised `Refused`) or `truncated` (`max_tokens` /
+  `length`; no tool call from that response runs, and `text` holds what was written). Every call passes
+  `raise_on_truncation=False`.
+- **`pause_turn`** (Anthropic server tools) is sent back unchanged and counts as a step.
+- **`fallback_without_tools=True`** turns a `naip.llm.ModelUnavailable` into one call without tools.
+  `BudgetExceeded`, `Refused`, `TruncatedResponse` and anything else are not covered.
+- **`finalize(messages)`** writes the reply (a string or an iterator of text) once the model stops calling
+  tools, for an app that writes its final reply on another route. It gets the messages after the last tool round.
+- **`**call_kwargs`** (`max_tokens`, `effort`, `model`, ...) go to every `llm.call` / `llm.stream`.
+- A call "without tools" leaves `tools` out on the OpenAI shape. On Anthropic it keeps the tool definitions and
+  sends `tool_choice={"type": "none"}`, because a conversation holding tool blocks still declares its tools.
+
+### Streaming
+
+```python
+for event in agent.stream(messages, system=system):
+    match event:
+        case ToolStarted(name): ...
+        case ToolFinished(name, ok, approval_id): ...
+        case str() as delta: send(delta)
+        case Done(result): ...
+```
+
+Steps that offer tools always go through `llm.call`: naip-llm's OpenAI stream drops tool-call deltas. So text
+streams in deltas only from `finalize`, `"final_call"` or `fallback_without_tools`; when the model ends on its
+own, its reply arrives as one chunk. `Done.result` equals what `run()` returns for the same responses.
+
+## Tools
+
+- `@tools.tool` (bare or with options) builds the JSON schema from type hints and a Google-style `Args:`
+  docstring, or takes `parameters=` (arguments are still checked against the signature). Extra arguments are
+  rejected unless the function takes `**kwargs`.
+- A keyword-only `ctx` parameter gets `run(..., ctx=...)` and is left out of the schema.
+- `available=lambda ctx: ...` hides a tool for one run.
+- `tools.add(Tool(...))` registers a prebuilt tool; a duplicate name raises.
+- `tools.specs("anthropic" | "openai", ctx)` renders the definitions. `specs("openai")` raises when a provider
+  tool is registered, and so does `Agent(...)` on an OpenAI-shaped `LLM`.
+
+## Approvals
+
+A tool registered with `action="..."` is guarded when the action is in `guarded` or `always_guarded`. The loop
+never runs a guarded tool: it calls `approvals.request()` and tells the model the action is pending. A tool
+with an `action` and no gate configured refuses.
+
+```python
+approvals = Approvals(store, notify=push, check=outbound_check,             # check: reason to refuse, or None
+                      guarded=settings.approval_required_actions, always_guarded={"improvements.file"},
+                      notify_outcome=push_outcome, ttl_s=24 * 3600)
+
+approvals.request("email.send", payload, tool="send_email", description="Email Ana")   # also usable from a tool
+# after the app has authenticated the decision (Slack signature, signed link):
+approvals.decide(approval_id, "approve", run=lambda p: tools.run_approved(p, ctx=build_ctx(p.user)))
+```
+
+- `request()` runs `check` first: a reason refuses the action, stores nothing and doesn't notify. Otherwise it
+  stores a `Pending` that expires after `ttl_s` and calls `notify` once. If `notify` raises, the record is
+  closed as `failed` (detail `NotifyFailed`) and the exception is re-raised: the loop tells the model the tool
+  failed, and a later `decide()` on that id returns `already_handled`, even if the buttons did arrive.
+- `decide()` claims the record atomically through the store and returns `{"status": ...}`: `executed` (with
+  `result`), `failed` (with `error`, the exception type), `rejected`, `expired`, `already_handled` or
+  `not_found`. The action runs at most once. An expired record is marked `expired` by the claim that finds it.
+- A record left in `processing` by a crash stays there. The kit never retries it.
+- The store is the app's: implement `ApprovalStore` (`create`, `claim`, `finish`). `claim(id, now)` must be atomic:
+  pending and unexpired → `processing` (`Claim(pending, "claimed")`), pending and expired → `expired`
+  (`Claim(pending, "expired")`), any other status → `Claim(None, "already_handled")`, unknown →
+  `Claim(None, "not_found")`. `MemoryStore` does this behind a lock, for tests and local runs.
+
+## Tracing and events
+
+One naip-obs `step` span named `agent` per run (purpose, steps, tool calls, stop) and one `tool` span per call;
+model calls are traced by naip-llm. Arguments and results go on spans only when naip-obs payload capture is on
+(`NAIP_CAPTURE_PAYLOADS`). A failed call raises `ToolCallFailed` inside its span, carrying only the kind
+(`ValueError`, `InvalidArguments`, `UnknownTool`, ...), so the span and the `tool` event show an error without
+the exception text.
+
+Each approval transition emits one `approval` event: `action`, `status` (`requested`, `refused`, `approved`,
+`rejected`, `executed`, `failed`, `expired`) and `seconds_to_decision` (decisions only). Never the payload.
+
+## Testing
+
+```python
+from naip.agent_kit.testing import Call, FakeLLM, Reply
+
+llm = FakeLLM([Reply(calls=[Call("search_work", {"query": "q3"})]), Reply("Found it.")], backend="openai")
+result = Agent(llm, tools).run([{"role": "user", "content": "..."}])
+assert llm.requests[0]["tools"]          # every request the loop made
+```
+
+`FakeLLM` is a real `LLM` over a scripted backend, so naip-llm's refusal and truncation rules apply. Put an
+exception in the script (`ModelUnavailable(...)`) to have that call raise it.
