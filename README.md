@@ -12,6 +12,7 @@ versioned packages. New packages are specified in issues labelled `enhancement`.
 | [`naip-alerts`](packages/naip-alerts) | ntfy and Slack pages, quiet hours, JSONL history, dead-man's-switch heartbeats | 0.2.0 |
 | [`naip-config`](packages/naip-config) | Typed environment readers, one error for every missing variable, redaction, the canonical variable names; pydantic-settings blocks for apps | 0.1.1 |
 | [`naip-neo4j`](packages/naip-neo4j) | One Neo4j driver wrapper, sync and async: Aura-safe defaults, bounded retries, `read`/`write`/`batch`, JSON-safe values | 0.1.1 |
+| [`naip-embeddings`](packages/naip-embeddings) | One embedding client: OpenAI (or compatible) and Voyage, batching, truncation, failure isolation, a text-free cache, cost as `llm` events | 0.1.0 |
 
 ## Install in an app
 
@@ -21,6 +22,7 @@ breaking version; `uv.lock` pins the exact one. Install naip-cost alongside naip
 ```
 naip-obs>=0.6.0,<0.7
 naip-cost>=0.3.0,<0.4
+naip-embeddings[openai]>=0.1.0,<0.2   # only in an app that embeds text ([voyage] for Voyage)
 ```
 
 With uv's `exclude-newer` cooldown (NP-0004), exempt the naip packages so a release locks the same day:
@@ -123,6 +125,7 @@ naip-evals>=0.1.1,<0.2
 naip-alerts>=0.2.0,<0.3
 naip-config[settings]>=0.1.1,<0.2
 naip-neo4j>=0.1.1,<0.2
+naip-embeddings[openai]>=0.1.0,<0.2
 ```
 
 List only what the app imports: PyPI brings in the naip packages these depend on (naip-config, for most).
@@ -141,6 +144,20 @@ json.dumps(jsonable(rows))
 `AsyncNeo4j` has the same settings and defaults. Plain `session.run` code goes through `run_retryable(fn)`,
 which retries only on `SessionExpired`, `ServiceUnavailable` and `TransientError`. Details:
 [`packages/naip-neo4j`](packages/naip-neo4j).
+
+## naip-embeddings: one embedding client
+
+```python
+from naip.embeddings import Embedder
+
+emb = Embedder.from_env()          # NAIP_EMBED_PROVIDER, NAIP_EMBED_MODEL, NAIP_EMBED_DIMENSIONS, NAIP_EMBED_BASE_URL, NAIP_EMBED_CACHE
+res = emb.embed(texts, skip_failures=True)   # res.vectors in input order, None where an input failed
+qvec = emb.embed_query("what did we decide?")
+```
+
+Batches under the provider's limits, truncates to the model's token limit, caches vectors under a hash (never
+the text), and emits one `llm` event per request with cost from naip-cost. Input text never reaches spans,
+events or logs, even with `NAIP_CAPTURE_PAYLOADS=true`. Details: [`packages/naip-embeddings`](packages/naip-embeddings).
 
 ## naip-evals: CI gates with no API spend
 

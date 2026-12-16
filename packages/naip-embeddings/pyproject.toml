@@ -1,0 +1,28 @@
+[project]
+name = "naip-embeddings"
+version = "0.1.0"
+description = "One embedding client for every Nairn AI Projects app: batching, truncation, failure isolation, a text-free cache, and cost through naip-obs llm events"
+requires-python = ">=3.11"
+readme = "README.md"
+license = "MIT"
+dependencies = [
+    "naip-obs>=0.6.0",
+    "naip-cost>=0.3.0",
+    "naip-config>=0.1.0",
+]
+
+[project.optional-dependencies]
+# OpenAI and OpenAI-compatible endpoints; tiktoken for exact truncation
+openai = ["openai>=2.0", "tiktoken"]
+voyage = ["voyageai"]
+
+[project.urls]
+Source = "https://github.com/bnairn/naip-platform/tree/main/packages/naip-embeddings"
+Changelog = "https://github.com/bnairn/naip-platform/blob/main/packages/naip-embeddings/CHANGELOG.md"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/naip"]

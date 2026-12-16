@@ -1,12 +1,12 @@
 # Architecture
 
-What is built on `main` as of 2026-12-15. For usage see the [README](README.md); for the release steps see
+What is built on `main` as of 2026-12-16. For usage see the [README](README.md); for the release steps see
 [docs/RELEASING.md](docs/RELEASING.md); for why things are this way see [decisions/](decisions/README.md).
 
 naip-platform is not a service. Nothing here runs on its own except five GitHub Actions workflows and, once
 installed on the naip-agents VM, the uptime timer in `deploy/vm/`. It holds:
 
-1. Seven Python libraries (`packages/naip-*`) that the apps install from PyPI (NP-0017).
+1. Eight Python libraries (`packages/naip-*`) that the apps install from PyPI (NP-0017).
 2. A copier template (`template/`, `copier.yml`) for new apps.
 3. Release tooling (`scripts/release.py`, `releases/consumers.json`, `release.yml`, `propagate-pins.yml`).
 4. Grafana dashboards as code (`dashboards/build.py`) and an uptime check (`scripts/uptime.py` on the
@@ -23,14 +23,15 @@ installed on the naip-agents VM, the uptime timer in `deploy/vm/`. It holds:
                       dashboards/build.py ──► "naip: overview", "naip: workload detail"
                       naip-control tools/outcomes.py reads the same events (H14–H16)
    naip-evals (CI only; optional naip-cost, naip-llm)
-   naip-config (no naip deps): naip-obs, naip-llm, naip-alerts and naip-neo4j read the environment through it
+   naip-config (no naip deps): naip-obs, naip-llm, naip-alerts, naip-neo4j and naip-embeddings read the environment through it
    naip-neo4j ──► naip-config; ──(optional)──► naip-obs step spans; ──► Neo4j / Aura (neo4j driver)
+   naip-embeddings ──► naip-obs llm spans/events, naip-cost, naip-config; ──► OpenAI (or compatible) / Voyage
 ```
 
 ## The workspace
 
 One `uv` workspace (root `pyproject.toml`, `members = ["packages/*"]`). The root project `naip-platform`
-(version `0.0.0`, never released) depends on all seven packages as workspace sources (naip-config with its
+(version `0.0.0`, never released) depends on all eight packages as workspace sources (naip-config with its
 `settings` extra) so one `uv sync --locked` installs everything for tests. One `uv.lock` covers the workspace. `[tool.uv] exclude-newer = "7 days"` keeps
 the resolver off anything published in the last week.
 
@@ -44,7 +45,8 @@ Every package:
   `__init__.py`.
 
 Versions on `main` (each has a tag and is on PyPI, NP-0017): naip-obs 0.6.0, naip-cost 0.3.0, naip-config
-0.1.1, naip-llm 0.3.0, naip-alerts 0.2.0, naip-neo4j 0.1.1 and naip-evals 0.1.1.
+0.1.1, naip-llm 0.3.0, naip-alerts 0.2.0, naip-neo4j 0.1.1 and naip-evals 0.1.1. naip-embeddings 0.1.0
+arrived with its version (#77), so the merge that added it tagged and published it.
 
 ## Packages
 
@@ -103,7 +105,7 @@ and naip-control's `tools/outcomes.py`.
 | `event` | Emitted by | Attributes (besides `workload`, `component`, `environment`) |
 |---|---|---|
 | `run` | `RunContext` exit | `name`, `status` (`ok`/`error`), `error_type`, `duration_s`, `trace_id` |
-| `llm` | `llm()` exit (and so every naip-llm attempt) | `purpose`, `name` (same value), `status`, `error_type`, `duration_s`, `trace_id`, `model`, `tokens_in`, `tokens_out`, `tokens_cache_read`, `tokens_cache_write`, `cost_usd` (the last five only after `record_usage()`) |
+| `llm` | `llm()` exit (and so every naip-llm attempt and every naip-embeddings request, which has `tokens_out=0`) | `purpose`, `name` (same value), `status`, `error_type`, `duration_s`, `trace_id`, `model`, `tokens_in`, `tokens_out`, `tokens_cache_read`, `tokens_cache_write`, `cost_usd` (the last five only after `record_usage()`) |
 | `tool` | `tool()` exit | `name`, `status`, `error_type`, `duration_s`, `trace_id` |
 | `http` | `record_request()` / `RequestEvents` | `route` (template, `other` when unmatched), `method`, `status_code`, `status` (`error` when ≥ 500), `duration_s`, `request_id` (from `RequestEvents`, or when passed to `record_request()`) |
 | `uptime` | `scripts/uptime.py` and `.github/workflows/uptime.yml` (not the library) | `target`, `status` (`ok` when the HTTP code matches the expected one), `status_code` (`000` when no HTTP answer came back), `duration_s`, `source` (`vm` or `github`); `component = "uptime-check"`, `environment = "production"` |
@@ -188,9 +190,11 @@ It never fetches secrets: they arrive as environment variables.
 - `_env.py` (re-exported from `naip.config`): `env_str`, `env_bool`, `env_int`, `env_float`, `env_list`,
   `require(*names)` (one `ConfigError` listing every missing variable), `redacted(mapping)` (masks keys that
   are or end in `_KEY`, `_PASSWORD`, `_SECRET`, `_TOKEN`, `_WEBHOOK`), `is_secret()`, `in_cloud()`.
-- `names.py`: a constant for every environment variable naip-obs, naip-llm and naip-alerts read, plus
-  `NEO4J_*`, and `DEFAULTS`. `tests/test_config_names.py` scans the other packages' sources, so a variable a
-  package starts reading without a constant here, or a rename, fails CI.
+- `names.py`: a constant for every environment variable naip-obs, naip-llm, naip-alerts and naip-embeddings
+  read, plus `NEO4J_*`, and `DEFAULTS`. `tests/test_config_names.py` scans the other packages' sources (reads
+  by constant, or by string literal through `os.environ`, a local `_env` helper or the `env_*` readers), so a
+  variable a package starts reading without a constant here, or a rename, fails CI. The `NAIP_EMBED_*`,
+  `OPENAI_API_KEY` and `VOYAGE_API_KEY` constants are on `main` under naip-config's `## Unreleased`.
 - `settings.py` (extra): `NaipSettings` (`.env` if present, unknown variables ignored, `ConfigError` on a
   missing or bad field, secret-looking fields masked in `repr()`), `BaseAppSettings` (`APP_ENV`, `LOG_LEVEL`),
   the `Neo4jConfig` mixin and `settings_for(cls)` (cached `get_settings()`).
@@ -224,6 +228,34 @@ event schema above is unchanged) with the query shape (string literals masked, 2
 and counts. Parameter values are never recorded. Tests use a fake driver; `tests/test_neo4j_integration.py`
 runs only when `NEO4J_URI` is set, and CI doesn't set it.
 
+### naip-embeddings (`packages/naip-embeddings`)
+
+One sync embedding client (PRD `docs/prd/68-naip-embeddings.md`). Deps: `naip-obs>=0.6.0`, `naip-cost>=0.3.0`,
+`naip-config>=0.1.0`; extras `openai` (`openai>=2.0`, `tiktoken`) and `voyage` (`voyageai`). The SDKs are
+imported only when a provider builds its client.
+
+- `embedder.py`: `Embedder` (`from_env()`, `embed()`, `embed_query()`), `EmbedResult`, `EmbedUsage`.
+- `providers.py`: the `Provider` protocol (`name`, `cache_id`, `uses_input_type`, `max_batch_inputs`,
+  `max_batch_tokens`, `embed()`), `OpenAIProvider` (OpenAI or a compatible `base_url`), `VoyageProvider`,
+  `FakeProvider` (tests), `ProviderResponse`.
+- `cache.py`: `cache_key()`, the `Cache` protocol, `MemoryCache` (default, LRU of 10,000), `SqliteCache` (one
+  table `embeddings(key, vector)`), `NoCache`.
+- `_truncate.py`: model token limits and `truncate()`: exact with `tiktoken` for OpenAI models, else 3
+  characters per token (also when `tiktoken` can't load, with one warning per process).
+- `errors.py`: `EmbeddingError` (wrong vector count) and `ProviderError` (the provider rejected a request; the
+  SDK's exception is on `.original`, not chained, because its message can echo the input).
+
+`embed()` prepares each text (blank becomes `" "`, cut to `max_tokens`), looks every key up in the cache, and sends
+the misses (each distinct text once) in input order, in batches under `batch_size` and the provider's token
+limit. The cache key is the SHA-256 of `json.dumps([cache_id, model, dimensions, input_type, text])`, with
+`input_type` keyed as `null` for providers that ignore it (OpenAI); `cache_id` is `openai`, `openai:<host>` or
+`voyage`. Retries are the SDK's (`max_retries`). With `skip_failures=True`, a rejected batch is retried one input
+at a time and failures come back as `None`; they are not cached. Each request is a naip-obs `llm()` span (so
+one `llm` event, `tokens_out=0`, cost from naip-cost); a budget guard is checked before it and a ledger and
+`on_usage` hook record it after. Input text, vectors and provider error messages are never attached to spans,
+events or logs, whatever `NAIP_CAPTURE_PAYLOADS` says. `from_env()` reads `NAIP_EMBED_*`, `OPENAI_API_KEY` and
+`VOYAGE_API_KEY` through naip-config's readers by string literal, so it runs on naip-config 0.1.1.
+
 ### Dependencies between packages
 
 | Package | Imports at runtime |
@@ -235,8 +267,9 @@ runs only when `NEO4J_URI` is set, and CI doesn't set it.
 | naip-alerts | naip-config (declared) |
 | naip-config | nothing (`settings` extra: `pydantic-settings`) |
 | naip-neo4j | naip-config (declared); naip-obs, optional (`try: import`) |
+| naip-embeddings | naip-obs, naip-cost and naip-config (declared dependencies) |
 
-naip-llm, naip-obs, naip-alerts and naip-neo4j declare naip dependencies, with `>=` lower bounds; the apps
+naip-llm, naip-obs, naip-alerts, naip-neo4j and naip-embeddings declare naip dependencies, with `>=` lower bounds; the apps
 require ranges and `uv.lock` pins the exact versions. The `cost` extra on naip-obs and the `llm` extra on
 naip-evals are empty markers: the app requires the other package itself.
 
@@ -372,4 +405,5 @@ All third-party actions are pinned to commit SHAs. Tests use fakes; nothing call
 - Grafana Cloud, Langfuse and their retention (Grafana's free tier keeps 14 days, per the dashboard text).
 - The original platform plan and PRDs (`AI-PLATFORM-COMPONENT-PLAN.md`, `platform-prds/`): private, not in
   this repo. New packages are specified in issues instead (naip-config #32, naip-neo4j #33).
-- The apps' move onto naip-neo4j: one PR per app in its own repo, filed separately (#33).
+- The apps' move onto naip-neo4j: one PR per app in its own repo, filed separately (#33). The same for
+  naip-embeddings (#68).

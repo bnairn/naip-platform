@@ -1,5 +1,13 @@
 # naip-config changelog
 
+## Unreleased
+- `names.py`: constants for what naip-embeddings reads (#77): `NAIP_EMBED_PROVIDER` (default `openai`),
+  `NAIP_EMBED_MODEL`, `NAIP_EMBED_DIMENSIONS`, `NAIP_EMBED_BASE_URL`, `NAIP_EMBED_CACHE` (default `memory`),
+  `OPENAI_API_KEY` and `VOYAGE_API_KEY`, with the two fixed defaults in `DEFAULTS`. naip-embeddings reads them
+  by string literal, so it doesn't need this release.
+- The names test also recognises reads through `env_str(`/`env_int(`/`env_float(`/`env_bool(`/`env_list(` with
+  a string literal.
+
 ## 0.1.1 (2026-12-15)
 - Published to PyPI (NP-0017), with package metadata: README, MIT license, source and changelog links. No code change.
 
