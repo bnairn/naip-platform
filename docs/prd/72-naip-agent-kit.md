@@ -385,7 +385,7 @@ test runs against both shapes.
 3. **App B (chat assistant API):**
    - Both loops become `Agent.run` / `Agent.stream`, with `finalize` for its final-reply routing.
    - The skill loader becomes a `ToolRegistry`. Skills can stay as modules that register their tools.
-   - The approval service keeps its encrypted store, push notification, link signing and content check behind
+   - The approval service keeps its store, push notification, link signing and content check behind
      `Approvals`.
    - Its tool calls start appearing in traces and `tool` events.
    - Deletes about 230 loop lines, about 60 loader lines and about 80 gate lines. Removing the unused older
