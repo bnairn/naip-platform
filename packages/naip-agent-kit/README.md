@@ -115,8 +115,10 @@ approvals.decide(approval_id, "approve", run=lambda p: tools.run_approved(p, ctx
 
 ## Tracing and events
 
-One naip-obs `step` span named `agent` per run (purpose, steps, tool calls, stop) and one `tool` span per call;
-model calls are traced by naip-llm. Arguments and results go on spans only when naip-obs payload capture is on
+One naip-obs `step` span named `agent` per run (purpose, steps, tool calls, stop) and one `tool` span per call,
+named after the tool; model calls are traced by naip-llm. A call to a name the run didn't offer (unregistered, or
+hidden by `available`) is model output, so its span and `tool` event are named `unknown_tool` instead; the error
+result the model gets and the `CallRecord` keep the name it used. Arguments and results go on spans only when naip-obs payload capture is on
 (`NAIP_CAPTURE_PAYLOADS`). A failed call raises `ToolCallFailed` inside its span, carrying only the kind
 (`ValueError`, `InvalidArguments`, `UnknownTool`, ...), so the span and the `tool` event show an error without
 the exception text.

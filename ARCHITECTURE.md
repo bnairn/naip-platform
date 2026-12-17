@@ -324,7 +324,8 @@ One model-driven tool loop, a tool registry and an approval gate (PRD `docs/prd/
 - `testing.py`: `FakeLLM`, a real naip-llm `LLM` over a scripted backend in either shape, recording each request.
 
 Tracing: one `step` span named `agent` per run (purpose, steps, tool calls, stop) and one naip-obs `tool` span
-per call, so each call also produces a `tool` event. A failed call raises `ToolCallFailed` (carrying only the
+per call, so each call also produces a `tool` event. The span is named after the tool, or `unknown_tool` when the
+model calls a name the run didn't offer, so a generated name never reaches a span or event. A failed call raises `ToolCallFailed` (carrying only the
 kind) inside its span, so the `tool` event has `status = "error"` and `error_type = "ToolCallFailed"`. Arguments
 and results go on spans only through naip-obs's `input()`/`output()`, which need payload capture. The `approval`
 event is in the schema above. Apps keep their stores, transports (Slack buttons, signed links) and executors;
