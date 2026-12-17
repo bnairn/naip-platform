@@ -25,7 +25,9 @@ Publish every naip package to PyPI from `release.yml`, using PyPI **Trusted Publ
   `pypi-<package>`, through GitHub's OIDC token. No PyPI API token exists anywhere to leak or rotate, and one
   package's publish job can't upload another package. (PyPI also refuses two pending publishers with identical
   settings, so a shared environment wouldn't register for more than one new name.)
-- Each `pypi-<package>` environment only allows deployments from `main`.
+- Each `pypi-<package>` environment only allows deployments from `main`. Create it with that limit before the
+  package's first release run: a run that gets there first creates the environment with no branch limit
+  (naip-platform#91).
 - Merging a version bump stays the release (NP-0009); it now also publishes to PyPI. `skip-existing` makes a
   re-run safe.
 - Packages carry `readme`, `license = "MIT"` and source/changelog URLs, so the PyPI pages say what they are.
