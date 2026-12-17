@@ -1,6 +1,6 @@
 # naip-agent-kit changelog
 
-## Unreleased
+## 0.1.1 (2026-12-17)
 - A call to a tool name the run didn't offer (unregistered, or hidden by `available`) now opens its `tool` span,
   and so its `tool` event, as `unknown_tool` instead of the name the model generated (#97). The model's
   `Unknown tool: <name>.` result, `CallRecord.name` and `ToolStarted`/`ToolFinished` keep the real name.
