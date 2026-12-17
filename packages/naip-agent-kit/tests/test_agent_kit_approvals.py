@@ -381,3 +381,32 @@ def test_spans_one_step_per_run_one_tool_per_call_payloads_only_with_capture(mon
                                                                ("send_dm", "ok")]
     assert tool_events[1]["error_type"] == "ToolCallFailed"
     assert not any(SENTINEL in str(v) for e in event_records(mem) for v in e.values())
+
+
+def test_an_unoffered_tool_name_stays_out_of_the_span_and_event(monkeypatch):
+    # A generated name is model output: registered-but-unavailable and never-registered names alike get
+    # the fixed span name. The model's error result and CallRecord keep the name it used.
+    spans = install_spans(monkeypatch)
+    mem = install_events(monkeypatch)
+    tools = ToolRegistry()
+
+    @tools.tool(available=lambda ctx: False)
+    def calendar() -> str:
+        """Calendar."""
+        return "busy"
+
+    @tools.tool
+    def echo(text: str) -> str:
+        """Echo."""
+        return text
+
+    llm = FakeLLM([Reply(calls=[Call(SENTINEL), Call("calendar"), Call("echo", {"text": "a"})]), Reply("ok")])
+    result = Agent(llm, tools).run(USER)
+    tool_spans = [s for s in spans.get_finished_spans() if s.attributes.get("langfuse.observation.type") == "tool"]
+    assert [s.name for s in tool_spans] == ["unknown_tool", "unknown_tool", "echo"]
+    assert [(e["name"], e["status"]) for e in event_records(mem, "tool")] == [
+        ("unknown_tool", "error"), ("unknown_tool", "error"), ("echo", "ok")]
+    assert not any(SENTINEL in str(v) for e in event_records(mem) for v in e.values())
+    assert [c.name for c in result.calls] == [SENTINEL, "calendar", "echo"]
+    assert [c for _, c, _ in tool_results("anthropic", result.messages)][:2] == [
+        f"Unknown tool: {SENTINEL}.", "Unknown tool: calendar."]

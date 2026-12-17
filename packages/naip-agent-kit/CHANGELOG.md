@@ -1,5 +1,10 @@
 # naip-agent-kit changelog
 
+## Unreleased
+- A call to a tool name the run didn't offer (unregistered, or hidden by `available`) now opens its `tool` span,
+  and so its `tool` event, as `unknown_tool` instead of the name the model generated (#97). The model's
+  `Unknown tool: <name>.` result, `CallRecord.name` and `ToolStarted`/`ToolFinished` keep the real name.
+
 ## 0.1.0 (2026-12-16)
 - New package (#72, PRD `docs/prd/72-naip-agent-kit.md`; built in #85): one model-driven tool loop, a tool registry
   and an approval gate for apps that call models through naip-llm. Depends on `naip-llm>=0.3.0`,

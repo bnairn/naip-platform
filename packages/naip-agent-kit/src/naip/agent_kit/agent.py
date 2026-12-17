@@ -34,6 +34,8 @@ from naip.llm import ModelUnavailable, Refused
 
 _log = logging.getLogger("naip.agent_kit")
 
+UNKNOWN_TOOL_SPAN = "unknown_tool"   # span and `tool` event name for a call to a tool the run didn't offer
+
 Stop = Literal["done", "max_steps", "refused", "truncated"]
 
 
@@ -243,8 +245,11 @@ class Agent:
     def _run_tool(self, tc: ToolCall, offered: set[str], ctx: Any, user: str | None) -> tuple[CallRecord, _Outcome]:
         t0 = time.monotonic()
         outcome = _Outcome(False, "The tool failed.", True, "Unknown")
+        # A name the run didn't offer is model output, so the span and the `tool` event get a fixed name.
+        # The model's error result and CallRecord keep the real one: they stay in the conversation and the app.
+        span_name = tc.name if tc.name in offered else UNKNOWN_TOOL_SPAN
         try:
-            with obs.tool(tc.name, agent=self.purpose) as span:
+            with obs.tool(span_name, agent=self.purpose) as span:
                 outcome = self._execute(tc, offered, ctx, user, span)
                 if outcome.approval_id:
                     span.set(approval="pending")
