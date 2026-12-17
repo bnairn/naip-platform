@@ -36,9 +36,22 @@ Each package under `packages/naip-*` is versioned on its own. The version in
 **A new package needs a PyPI pending publisher before its first release** (Bryan, once per name): on
 pypi.org, **Your account → Publishing → Add a new pending publisher → GitHub**, with the package name, owner
 `bnairn`, repository `naip-platform`, workflow `release.yml` and environment `pypi-<pkg>` (for example
-`pypi-naip-cost`). Also create that GitHub environment, limited to `main`. PyPI won't register two pending
-publishers with identical settings, which is one reason each package has its own environment. Without the
-publisher, the package's publish job fails with an OIDC "no matching publisher" error.
+`pypi-naip-cost`). PyPI won't register two pending publishers with identical settings, which is one reason
+each package has its own environment. Without the publisher, the package's publish job fails with an OIDC
+"no matching publisher" error.
+
+Also create that GitHub environment, limited to `main`, **before** the PR that adds the package merges:
+**Settings → Environments → New environment** `pypi-<pkg>` → **Deployment branches and tags → Selected
+branches and tags** → add `main`. If the release run reaches the publish job first, GitHub creates the
+environment itself with no branch limit, and the upload still succeeds, so nothing flags it. That happened to
+`pypi-naip-agent-kit`, `pypi-naip-embeddings` and `pypi-naip-kg-schema` (naip-platform#91). To check every
+environment:
+
+```bash
+gh api repos/bnairn/naip-platform/environments --jq '.environments[] | [.name, (.deployment_branch_policy|tostring)] | @tsv'
+```
+
+Each line should show `"custom_branch_policies":true`. A `null` means any branch can deploy to it.
 
 Running the workflow again on a commit whose versions are already tagged does nothing: no new tag, no
 second GitHub Release.

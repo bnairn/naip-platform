@@ -48,9 +48,9 @@ Every package:
 
 Versions on `main` (each has a tag and is on PyPI, NP-0017): naip-obs 0.6.0, naip-cost 0.3.1, naip-config
 0.1.1, naip-llm 0.3.0, naip-alerts 0.2.0, naip-neo4j 0.1.1, naip-evals 0.1.1, naip-agent-kit 0.1.0,
-naip-embeddings 0.1.0 and naip-kg-schema 0.1.0. The PyPI uploads of naip-agent-kit and naip-kg-schema need their
-pending publishers and `pypi-<package>` environments (#86 for naip-agent-kit, #82 for naip-kg-schema).
-naip-embeddings 0.1.0 arrived with its version (#77), so the merge that added it tagged and published it.
+naip-embeddings 0.1.0 and naip-kg-schema 0.1.0. Each package publishes from its own `pypi-<package>` GitHub
+environment, which only allows deployments from `main` (NP-0017). A new package's environment has to exist,
+with that limit, before its first release run, or GitHub creates it without one (#91, `docs/RELEASING.md`).
 
 ## Packages
 
