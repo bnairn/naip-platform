@@ -21,6 +21,15 @@ dependencies = [
 {% if alerts %}
     "naip-alerts{{ naip(naip_alerts) }}",
 {% endif %}
+{% if embeddings %}
+    "naip-embeddings[openai]{{ naip(naip_embeddings) }}",
+{% endif %}
+{% if kg_schema %}
+    "naip-kg-schema{{ naip(naip_kg_schema) }}",
+{% endif %}
+{% if agent %}
+    "naip-agent-kit{{ naip(naip_agent_kit) }}",
+{% endif %}
 ]
 
 [dependency-groups]
@@ -44,7 +53,7 @@ packages = ["src/{{ package }}"]
 # Supply-chain cooldown: don't resolve package versions published in the last 7 days (NP-0004).
 exclude-newer = "7 days"
 # Except the naip packages: they're Bryan's own, and a release's bump PR should lock it the same day.
-exclude-newer-package = { naip-config = false, naip-obs = false, naip-cost = false, naip-llm = false, naip-alerts = false, naip-evals = false }
+exclude-newer-package = { naip-config = false, naip-obs = false, naip-cost = false, naip-llm = false, naip-alerts = false, naip-evals = false{% if embeddings %}, naip-embeddings = false{% endif %}{% if kg_schema %}, naip-kg-schema = false, naip-neo4j = false{% endif %}{% if agent %}, naip-agent-kit = false{% endif %} }
 
 [tool.ruff]
 line-length = 120

@@ -1,0 +1,16 @@
+"""Tool-loop tests with a scripted model (no network, no cost)."""
+
+from naip.agent_kit.testing import Call, FakeLLM, Reply
+
+from {{ package }} import agent
+from {{ package }} import app as app_module
+
+
+def test_agent_calls_a_tool_then_answers(monkeypatch):
+    fake = FakeLLM([Reply(calls=[Call("word_count", {"text": "one two three"})]), Reply("Three words.")],
+                   backend="{% if kind == 'work' %}anthropic{% else %}openrouter{% endif %}")
+    monkeypatch.setattr(app_module, "_llm", fake)
+    result = agent.run("How many words are in 'one two three'?")
+    assert (result.text, result.stop, result.steps) == ("Three words.", "done", 2)
+    assert [(c.name, c.ok, c.result) for c in result.calls] == [("word_count", True, "3")]
+    assert fake.requests[0]["tools"]

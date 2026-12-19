@@ -1,0 +1,36 @@
+"""Embeddings through naip-embeddings: batching, truncation, a cache that never stores text, and cost on the
+dashboards (one `llm` event per provider request, none on a cache hit). Text and vectors are never logged.
+
+Configure by environment: NAIP_EMBED_PROVIDER, NAIP_EMBED_MODEL, NAIP_EMBED_DIMENSIONS, NAIP_EMBED_CACHE and the
+provider's key (see .env.example). Tests replace `_embedder` with one over `FakeProvider`.
+"""
+
+from __future__ import annotations
+
+from naip.config import env_str
+from naip.embeddings import Embedder
+from naip.embeddings.cache import Cache, MemoryCache, from_spec
+
+# NAIP_EMBED_CACHE=memory on its own keeps up to 10,000 vectors: about 490 MB at 1536 dimensions on
+# naip-embeddings 0.1.0. 1,000 keeps it near 49 MB; size it to the container's memory limit.
+MEMORY_CACHE_SIZE = 1_000
+
+_embedder: Embedder | None = None
+
+
+def _cache() -> Cache:
+    spec = env_str("NAIP_EMBED_CACHE", "memory")
+    return MemoryCache(maxsize=MEMORY_CACHE_SIZE) if spec == "memory" else from_spec(spec)
+
+
+def embedder() -> Embedder:
+    """The app's embedding client (NAIP_EMBED_* settings), built on first use."""
+    global _embedder
+    if _embedder is None:
+        _embedder = Embedder.from_env(cache=_cache())
+    return _embedder
+
+
+def embed_texts(texts: list[str]) -> list[list[float] | None]:
+    """One vector per text, in order. None where the provider rejected that input (logged by position only)."""
+    return embedder().embed(texts, skip_failures=True).vectors

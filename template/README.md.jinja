@@ -28,6 +28,15 @@ uv run --env-file .env python -m {{ package }}.jobs daily
 {% if alerts %}
 - **`naip.alerts`**: a page when a job fails, quiet hours, a JSONL alert history, and a dead-man's-switch heartbeat (`NAIP_HEARTBEAT_URL`). Leave the URL unset and the ping is a no-op.
 {% endif %}
+{% if embeddings %}
+- **`naip.embeddings`** (`{{ package }}.embeddings.embedder()`): batching, truncation, a bounded cache that never stores text, and each provider request's tokens and cost on the dashboards. `tests/test_embeddings.py` uses a fake provider.
+{% endif %}
+{% if kg_schema %}
+- **`naip.kg_schema`** (`src/{{ package }}/schema.py`): the Neo4j constraints and indexes as code. `python -m naip.kg_schema plan --schema {{ package }}.schema:SCHEMA` shows drift; `apply` creates what's missing and never drops anything.
+{% endif %}
+{% if agent %}
+- **`naip.agent_kit`** (`{{ package }}.agent.run()`): a tool loop on the app's model client, with argument checks and an approval gate for tools that act outside the app. `tests/test_agent.py` scripts the model with `FakeLLM`.
+{% endif %}
 {% if deploy == 'cloudrun' %}
 ## First deploy
 
@@ -35,6 +44,9 @@ uv run --env-file .env python -m {{ package }}.jobs daily
 2. Create the GitHub repo `{{ github_repo }}` and push.
 3. Run `bash infra/setup.sh` once (service accounts, image, service, daily job, keyless deploys).
 4. Add `{{ app_slug }}` to the dashboards and uptime checks in naip-platform (the script prints how).
+{% if embeddings or kg_schema %}
+5. `infra/setup.sh` passes only the model key. Add the {% if embeddings %}embedding key (`OPENAI_API_KEY`){% endif %}{% if embeddings and kg_schema %} and the {% endif %}{% if kg_schema %}Neo4j settings (`NEO4J_*`, the password as a secret){% endif %} to the service and job yourself (`gcloud run services update --update-secrets ... --update-env-vars ...`).
+{% endif %}
 {% endif %}
 ## Update the platform
 

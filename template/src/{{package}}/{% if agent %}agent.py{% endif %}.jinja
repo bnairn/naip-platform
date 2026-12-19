@@ -1,0 +1,30 @@
+"""{{ app_name }}'s tool loop (naip-agent-kit) on the app's model client, `{{ package }}.app.llm()`.
+
+Register tools with `@tools.tool`: the schema comes from the type hints and the `Args:` docstring, and arguments
+are checked before the tool runs. A tool that acts outside the app (sends, files, pays) takes `action="..."` and
+needs an `Approvals` gate; the loop never runs it without an approval. Each run is one `agent` span and each tool
+call one `tool` span; arguments and results stay off them unless NAIP_CAPTURE_PAYLOADS is on.
+"""
+
+from __future__ import annotations
+
+from naip.agent_kit import Agent, AgentResult, ToolRegistry
+
+from {{ package }}.app import llm
+
+tools = ToolRegistry()
+
+
+@tools.tool
+def word_count(text: str) -> str:
+    """Count the words in a text. An example: replace it with the app's own tools.
+
+    Args:
+        text: The text to count.
+    """
+    return str(len(text.split()))
+
+
+def run(question: str, *, max_steps: int = 5) -> AgentResult:
+    """Answer `question`, letting the model call `tools` (at most `max_steps` model calls)."""
+    return Agent(llm(), tools, purpose="agent", max_steps=max_steps).run([{"role": "user", "content": question}])

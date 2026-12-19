@@ -19,3 +19,12 @@
 {% if alerts %}
 - **Pages and heartbeats go through `naip.alerts`.** Alert titles stay operational: no prompts, model output or user data (`content_free` stays on). `HeartbeatClient.from_env()` wraps jobs; it is a no-op until `NAIP_HEARTBEAT_URL` is set, and a dead heartbeat must not fail the job.
 {% endif %}
+{% if embeddings %}
+- **Embeddings go through `naip.embeddings`** (`{{ package }}.embeddings.embedder()`); never call the provider SDK directly. Keep the memory cache bounded (`MEMORY_CACHE_SIZE`) to fit the container. Tests use `FakeProvider`.
+{% endif %}
+{% if kg_schema %}
+- **Neo4j constraints and indexes are declared in `src/{{ package }}/schema.py`** (`naip.kg_schema`), not created ad hoc. `apply` never drops or alters: a changed index or a data change is a new forward migration in `schema/`, written to be idempotent.
+{% endif %}
+{% if agent %}
+- **Tool loops go through `naip.agent_kit`** (`src/{{ package }}/agent.py`). A tool that acts outside the app (sends, files, pays) takes `action=` and an `Approvals` gate. Tests script the model with `naip.agent_kit.testing.FakeLLM`.
+{% endif %}
