@@ -5,7 +5,7 @@ versioned packages. New packages are specified in issues labelled `enhancement`.
 
 | Package | What | Version |
 |---|---|---|
-| [`naip-obs`](packages/naip-obs) | Structured logs, OpenTelemetry traces, LLM spans with tokens and cost; Langfuse via OTLP | 0.6.0 |
+| [`naip-obs`](packages/naip-obs) | Structured logs, OpenTelemetry traces, LLM spans with tokens and cost; Langfuse via OTLP | 0.7.0 |
 | [`naip-cost`](packages/naip-cost) | The one dated price table, usage normalisation, cost ledger with attribution, budget guard | 0.3.1 |
 | [`naip-llm`](packages/naip-llm) | One client for every app: Anthropic or OpenRouter/OpenAI, fallbacks, guardrails, cost | 0.4.0 |
 | [`naip-evals`](packages/naip-evals) | CI regression checks: prompt cache, routing, cost, latency, tools, output | 0.1.1 |
@@ -23,7 +23,7 @@ breaking version; `uv.lock` pins the exact one. Install naip-cost alongside naip
 and naip-agent-kit in an app that runs a model-driven tool loop:
 
 ```
-naip-obs>=0.6.0,<0.7
+naip-obs>=0.7.0,<0.8
 naip-cost>=0.3.1,<0.4
 naip-agent-kit>=0.1.0,<0.2
 naip-kg-schema>=0.1.0,<0.2   # only in an app that owns a Neo4j schema
@@ -123,7 +123,7 @@ per-app key that has its own spending limit. Errors: `TruncatedResponse`, `Refus
 Install in an app from PyPI (the runtime packages, and naip-evals in the dev group):
 
 ```
-naip-obs>=0.6.0,<0.7
+naip-obs>=0.7.0,<0.8
 naip-cost>=0.3.1,<0.4
 naip-llm>=0.4.0,<0.5
 naip-evals>=0.1.1,<0.2

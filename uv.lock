@@ -1533,7 +1533,7 @@ requires-dist = [
 
 [[package]]
 name = "naip-obs"
-version = "0.6.0"
+version = "0.7.0"
 source = { editable = "packages/naip-obs" }
 dependencies = [
     { name = "naip-config" },

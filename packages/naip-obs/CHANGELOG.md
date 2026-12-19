@@ -1,6 +1,6 @@
 # naip-obs changelog
 
-## Unreleased
+## 0.7.0 (2026-12-19)
 - Request correlation id. `RequestEvents` uses the request's `X-Request-ID` header when it is well-formed
   (1-128 characters from `A-Z a-z 0-9 . _ : -`) and otherwise generates a uuid4 hex. The id is the
   `request_id` of the `http` event and of every JSON log record written during the request, and is echoed in
