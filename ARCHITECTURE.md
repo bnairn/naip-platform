@@ -388,6 +388,9 @@ merge to main touching packages/naip-*/pyproject.toml
 - `release.yml` triggers on any push to `main` that changes a `packages/naip-*/pyproject.toml` (a dependency
   change runs it too but tags nothing while the version is unchanged), and on `workflow_dispatch` with an
   optional dry run. It is serialised by a concurrency group and never moves an existing tag.
+- Patch and minor bump PRs (labelled `release`) and the apps' pin-bump PRs merge once they're reviewed and CI is
+  green, without Bryan. Majors, first releases, breaking changes and changes to the release tooling stay his
+  (NP-0009 as amended, "Who releases" in `docs/RELEASING.md`).
 - Release notes are the `## <version>` section of the package's `CHANGELOG.md` (`extract_changelog`). An
   `## Unreleased` heading has to be renamed when the version is bumped: `scripts/verify.py` fails CI and the
   release test job when a package's version has no heading (NP-0012). `cut-releases` itself still falls back to

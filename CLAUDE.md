@@ -43,14 +43,19 @@ uv run --locked python scripts/verify.py   # release metadata: changelog heading
 
 ## Guardrails
 
-- **Never change a package's `version`. Merging that releases it, and releases are Bryan's step.**
+- **Change a package's `version` only in a release PR. Merging it releases the package.**
   `release.yml` runs on every push to `main` that touches `packages/naip-*/pyproject.toml`. It tags each
   package version that has no `<pkg>-v<version>` tag yet, publishes a GitHub Release from the changelog,
-  and `propagate-pins.yml` opens pin-bump PRs in every downstream app. Agent PRs leave `version` alone
+  and `propagate-pins.yml` opens pin-bump PRs in every downstream app. Other PRs leave `version` alone
   and describe the change under a `## Unreleased` heading at the top of the package's `CHANGELOG.md`.
   Changing a package's dependencies in its `pyproject.toml` also starts the workflow, but it tags
   nothing new while the version is unchanged. Say in the PR that it was triggered.
-- **When Bryan releases a version, every pin moves with it**: the package table at the top of README.md,
+- **Release PRs** answer a `release <pkg> <version>` issue (see "Who releases" in `docs/RELEASING.md`): bump
+  the version, rename `## Unreleased` to `## <version> (<YYYY-MM-DD>)`, run `uv lock`, move the pins below,
+  and label the PR `release`. A patch or minor release with green CI merges without Bryan. A major version,
+  a package's first release, a breaking change and any change to `release.yml`, `propagate-pins.yml` or
+  `scripts/release.py` stay his to merge. Don't put any of those in a release PR.
+- **When a version is released, every pin moves with it**: the package table at the top of README.md,
   both install blocks in README.md, the template default in `copier.yml` (`naip_obs`, `naip_cost`, ...), and
   the tag names quoted in `docs/RELEASING.md`. The workflow updates the downstream apps but not the
   template, so a missed `copier.yml` pin gives new apps the old version. Grep for the old version.

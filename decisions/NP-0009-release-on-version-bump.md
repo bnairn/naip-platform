@@ -17,6 +17,12 @@ Apps installed by tag then (NP-0003), so a tag was a release. Since NP-0019 they
 - Releasing is Bryan's step. Agent PRs never change a package `version`; they describe changes under
   `## Unreleased` in the package's `CHANGELOG.md` (CLAUDE.md).
 
+**Amended 2026-12-19 (naip-control decision 0018).** Patch and minor releases no longer wait for Bryan. A
+`release <pkg> <version>` issue is filed for each package with due `## Unreleased` entries, and its bump PR,
+labelled `release`, merges once it's reviewed and CI is green. A major version, a package's first release, a
+breaking change and changes to `release.yml`, `propagate-pins.yml` or `scripts/release.py` stay his. The rest
+of this record stands: the version field is still the release. See "Who releases" in `docs/RELEASING.md`.
+
 **Reason.** #3's body states the behaviour ("Merging a version bump ... now tags that package and opens pin-bump
 PRs on the apps that depend on it") but not why releases are driven by the version field rather than by pushing
 a tag. The agent rule's reason is in naip-control decision 0011: "tagging a release stays with Bryan (a tag is

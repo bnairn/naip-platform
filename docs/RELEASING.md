@@ -4,6 +4,27 @@ Each package under `packages/naip-*` is versioned on its own. The version in
 `packages/<pkg>/pyproject.toml` is the release. The git tag is `<pkg>-v<version>`
 (`naip-llm-v0.2.3`). Tags are lightweight and are never moved.
 
+## Who releases
+
+Patch and minor releases go out without a click from Bryan. When a package has entries under
+`## Unreleased` and one of them is a fix, or the oldest has waited more than 3 days, an issue titled
+`release <pkg> <version>` is filed: a patch when every entry is a fix, a minor when any entry adds
+something. An agent opens the bump PR (the steps below, plus `uv lock` and the pin moves CLAUDE.md lists)
+and labels it `release`. It is reviewed like any other PR, and it merges once CI, including
+`scripts/verify.py`, is green. The pin-bump PRs that `propagate-pins.yml` then opens in the apps merge the
+same way once each app's CI passes.
+
+Still Bryan's to merge, whatever the label:
+
+- a major version, or a 0.x minor that removes or renames a public name (mark it breaking in the changelog);
+- a package's first release, which needs a PyPI pending publisher and an environment first (below);
+- any PR that changes `release.yml`, `propagate-pins.yml` or `scripts/release.py`.
+
+Before merging a release PR, the merge step reads its diff and holds it for Bryan if it is one of these, if
+the version isn't one patch or minor step from the last tag, or if the new changelog section is missing,
+empty or mentions a breaking change. The label doesn't decide it: any PR that changes a package's version
+is checked.
+
 ## Cut a release
 
 1. Bump `version` in `packages/<pkg>/pyproject.toml`.
