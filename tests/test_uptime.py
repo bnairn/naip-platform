@@ -6,6 +6,7 @@ import io
 import json
 import re
 import socket
+import sys
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -13,6 +14,7 @@ from pathlib import Path
 import pytest
 
 import scripts.uptime as up
+from naip.alerts import _http
 
 ROOT = Path(__file__).resolve().parents[1]
 WORKFLOW = ROOT / ".github" / "workflows" / "uptime.yml"
@@ -189,6 +191,63 @@ def test_main_pushes_every_check_and_fails_on_a_bad_push(monkeypatch, capsys, pu
     out = capsys.readouterr().out
     assert f"Grafana push: {push_code:03d}" in out
     assert "fake-key" not in out
+
+
+def ok_fetch(push_code: int = 204):
+    def fetch(req: urllib.request.Request, timeout: float) -> int:
+        return push_code if req.full_url == up.ENDPOINT else 200
+    return fetch
+
+
+def test_main_pings_the_heartbeat_only_after_a_successful_push(monkeypatch, capsys) -> None:
+    monkeypatch.setenv("NAIP_EVENTS_TOKEN", "fake-key")
+    beats = []
+    assert up.main([], fetch=ok_fetch(204), beat=lambda: beats.append(1) or "ok") == 0
+    assert beats == [1] and "Heartbeat: ok" in capsys.readouterr().out
+    assert up.main([], fetch=ok_fetch(401), beat=lambda: beats.append(2) or "ok") == 1
+    assert up.main(["--dry-run"], fetch=ok_fetch(), beat=lambda: beats.append(3) or "ok") == 0
+    assert beats == [1]
+
+
+def test_heartbeat_unset_is_a_noop(monkeypatch) -> None:
+    monkeypatch.delenv(up.HEARTBEAT_ENV, raising=False)
+    monkeypatch.setattr("naip.alerts.HeartbeatClient", lambda *a, **k: pytest.fail("no client expected"))
+    assert up.heartbeat() == "unset"
+
+
+def test_heartbeat_pings_with_naip_alerts(monkeypatch) -> None:
+    url = "https://hc-ping.example/fake-check"
+    monkeypatch.setenv(up.HEARTBEAT_ENV, url)
+    seen = []
+
+    def fake_request(method, target, *, body=None, headers=None, timeout=10.0):
+        seen.append((method, target))
+        return _http.HttpResponse(200)
+
+    monkeypatch.setattr(_http, "request", fake_request)
+    assert up.heartbeat() == "ok"
+    assert seen == [("POST", url)]  # a non-Healthchecks URL is a generic webhook in naip-alerts
+    monkeypatch.setattr(_http, "request", lambda *a, **k: _http.HttpResponse(503))
+    assert up.heartbeat() == "failed"
+
+
+def test_heartbeat_never_raises_or_prints_the_url(monkeypatch, capsys) -> None:
+    url = "ftp://fake-check"
+    monkeypatch.setenv(up.HEARTBEAT_ENV, url)
+    assert up.heartbeat() == "error"  # HeartbeatClient rejects a non-http(s) URL
+    captured = capsys.readouterr()
+    assert url not in captured.out + captured.err
+
+
+def test_heartbeat_without_naip_alerts_is_skipped(monkeypatch) -> None:
+    monkeypatch.setenv(up.HEARTBEAT_ENV, "https://hc-ping.example/fake-check")
+    monkeypatch.setitem(sys.modules, "naip.alerts", None)
+    assert up.heartbeat() == "no naip-alerts"
+
+
+def test_systemd_unit_adds_naip_alerts() -> None:
+    service = (UNITS / "naip-uptime.service").read_text(encoding="utf-8")
+    assert '--with "naip-alerts>=0.2.0,<0.3"' in service and "python3 -I" in service
 
 
 def test_systemd_units_run_the_installed_script_every_five_minutes() -> None:
