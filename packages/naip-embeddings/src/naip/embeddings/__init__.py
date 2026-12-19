@@ -16,4 +16,4 @@ from naip.embeddings.errors import EmbeddingError, ProviderError
 
 __all__ = ["EmbedResult", "EmbedUsage", "Embedder", "EmbeddingError", "ProviderError", "SearchHit", "asearch",
            "search", "truncate"]
-__version__ = "0.1.0"
+__version__ = "0.2.0"
