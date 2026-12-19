@@ -84,7 +84,7 @@ when that click did not change a `pyproject.toml`. Use it to publish a release w
 before the tag was created (for example `naip-alerts-v0.1.0`).
 
 Versions that already have tags (`naip-obs-v0.6.0`, `naip-cost-v0.3.0`, `naip-llm-v0.3.0`,
-`naip-evals-v0.1.1`, `naip-alerts-v0.2.0`, `naip-config-v0.1.1`, `naip-neo4j-v0.1.1`, and the older tags)
+`naip-evals-v0.1.1`, `naip-alerts-v0.2.0`, `naip-config-v0.2.0`, `naip-neo4j-v0.1.1`, and the older tags)
 are left alone. Re-running the workflow does not retag them.
 
 ## Downstream pin PRs

@@ -48,7 +48,7 @@ Every package:
   `__init__.py`.
 
 Versions on `main` (each has a tag and is on PyPI, NP-0017): naip-obs 0.6.0, naip-cost 0.3.1, naip-config
-0.1.1, naip-llm 0.3.0, naip-alerts 0.2.0, naip-neo4j 0.1.1, naip-evals 0.1.1, naip-agent-kit 0.1.0,
+0.2.0, naip-llm 0.3.0, naip-alerts 0.2.0, naip-neo4j 0.1.1, naip-evals 0.1.1, naip-agent-kit 0.1.1,
 naip-embeddings 0.1.0 and naip-kg-schema 0.1.0. Each package publishes from its own `pypi-<package>` GitHub
 environment, which only allows deployments from `main` (NP-0017). A new package's environment has to exist,
 with that limit, before its first release run, or GitHub creates it without one (#91, `docs/RELEASING.md`).
@@ -203,7 +203,7 @@ It never fetches secrets: they arrive as environment variables.
   read, plus `NEO4J_*`, and `DEFAULTS`. `tests/test_config_names.py` scans the other packages' sources (reads
   by constant, or by string literal through `os.environ`, a local `_env` helper or the `env_*` readers), so a
   variable a package starts reading without a constant here, or a rename, fails CI. The `NAIP_EMBED_*`,
-  `OPENAI_API_KEY` and `VOYAGE_API_KEY` constants are on `main` under naip-config's `## Unreleased`.
+  `OPENAI_API_KEY` and `VOYAGE_API_KEY` constants are new in 0.2.0.
 - `settings.py` (extra): `NaipSettings` (`.env` if present, unknown variables ignored, `ConfigError` on a
   missing or bad field, secret-looking fields masked in `repr()`), `BaseAppSettings` (`APP_ENV`, `LOG_LEVEL`),
   the `Neo4jConfig` mixin and `settings_for(cls)` (cached `get_settings()`).

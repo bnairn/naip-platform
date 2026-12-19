@@ -10,7 +10,7 @@ versioned packages. New packages are specified in issues labelled `enhancement`.
 | [`naip-llm`](packages/naip-llm) | One client for every app: Anthropic or OpenRouter/OpenAI, fallbacks, guardrails, cost | 0.3.0 |
 | [`naip-evals`](packages/naip-evals) | CI regression checks: prompt cache, routing, cost, latency, tools, output | 0.1.1 |
 | [`naip-alerts`](packages/naip-alerts) | ntfy and Slack pages, quiet hours, JSONL history, dead-man's-switch heartbeats | 0.2.0 |
-| [`naip-config`](packages/naip-config) | Typed environment readers, one error for every missing variable, redaction, the canonical variable names; pydantic-settings blocks for apps | 0.1.1 |
+| [`naip-config`](packages/naip-config) | Typed environment readers, one error for every missing variable, redaction, the canonical variable names; pydantic-settings blocks for apps | 0.2.0 |
 | [`naip-neo4j`](packages/naip-neo4j) | One Neo4j driver wrapper, sync and async: Aura-safe defaults, bounded retries, `read`/`write`/`batch`, JSON-safe values | 0.1.1 |
 | [`naip-kg-schema`](packages/naip-kg-schema) | Neo4j schema as code: declared constraints and indexes with drift checks and a duplicate preflight, versioned migrations recorded in the graph, a CLI | 0.1.0 |
 | [`naip-agent-kit`](packages/naip-agent-kit) | One tool loop on naip-llm for both backends, a tool registry with argument validation, an approval gate that fails closed | 0.1.0 |
@@ -128,7 +128,7 @@ naip-cost>=0.3.1,<0.4
 naip-llm>=0.3.0,<0.4
 naip-evals>=0.1.1,<0.2
 naip-alerts>=0.2.0,<0.3
-naip-config[settings]>=0.1.1,<0.2
+naip-config[settings]>=0.2.0,<0.3
 naip-neo4j>=0.1.1,<0.2
 naip-kg-schema>=0.1.0,<0.2
 naip-agent-kit>=0.1.0,<0.2

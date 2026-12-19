@@ -1,6 +1,6 @@
 # naip-config changelog
 
-## Unreleased
+## 0.2.0 (2026-12-19)
 - `names.py`: constants for what naip-embeddings reads (#77): `NAIP_EMBED_PROVIDER` (default `openai`),
   `NAIP_EMBED_MODEL`, `NAIP_EMBED_DIMENSIONS`, `NAIP_EMBED_BASE_URL`, `NAIP_EMBED_CACHE` (default `memory`),
   `OPENAI_API_KEY` and `VOYAGE_API_KEY`, with the two fixed defaults in `DEFAULTS`. naip-embeddings reads them
