@@ -203,11 +203,15 @@ from naip.embeddings import Embedder
 emb = Embedder.from_env()          # NAIP_EMBED_PROVIDER, NAIP_EMBED_MODEL, NAIP_EMBED_DIMENSIONS, NAIP_EMBED_BASE_URL, NAIP_EMBED_CACHE
 res = emb.embed(texts, skip_failures=True)   # res.vectors in input order, None where an input failed
 qvec = emb.embed_query("what did we decide?")
+
+from naip.embeddings import search  # asearch() with an async driver
+hits = search(driver, "memory_embedding", "what did we decide?", embedder=emb, k=5, match={"user_id": uid})
 ```
 
 Batches under the provider's limits, truncates to the model's token limit, caches vectors under a hash (never
 the text), and emits one `llm` event per request with cost from naip-cost. Input text never reaches spans,
-events or logs, even with `NAIP_CAPTURE_PAYLOADS=true`. Details: [`packages/naip-embeddings`](packages/naip-embeddings).
+events or logs, even with `NAIP_CAPTURE_PAYLOADS=true`. `search()` runs a Neo4j vector-index query with
+over-fetch, filtering and an app-supplied rescore. Details: [`packages/naip-embeddings`](packages/naip-embeddings).
 
 ## naip-evals: CI gates with no API spend
 

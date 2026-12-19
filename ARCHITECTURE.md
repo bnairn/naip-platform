@@ -27,7 +27,8 @@ installed on the naip-agents VM, the uptime timer in `deploy/vm/`. It holds:
    naip-neo4j ──► naip-config; ──(optional)──► naip-obs step spans; ──► Neo4j / Aura (neo4j driver)
    naip-kg-schema ──► naip-neo4j (client, sessions); writes NaipSchemaMigration nodes into each app's own graph
    naip-agent-kit ──► naip-llm (every model call), naip-obs (step/tool spans, `approval` events), pydantic
-   naip-embeddings ──► naip-obs llm spans/events, naip-cost, naip-config; ──► OpenAI (or compatible) / Voyage
+   naip-embeddings ──► naip-obs llm spans/events, naip-cost, naip-config; ──► OpenAI (or compatible) / Voyage;
+                       search() queries a Neo4j vector index through the app's own driver or session
 ```
 
 ## The workspace
@@ -281,6 +282,12 @@ imported only when a provider builds its client.
   by `max_bytes`, 32 MiB, and `maxsize`, 10,000), `SqliteCache` (one table `embeddings(key, vector)`), `NoCache`.
 - `_truncate.py`: model token limits and `truncate()`: exact with `tiktoken` for OpenAI models, else 3
   characters per token (also when `tiktoken` can't load, with one warning per process).
+- `_search.py`: `search()` / `asearch()` and `SearchHit`: one fixed, parameterised Cypher statement over
+  `db.index.vector.queryNodes` (index name, `k * overfetch`, an equality `match` map, the returned
+  `properties` and `exclude`), then the app's `filter` and `rescore` callbacks in Python, sorted and cut to `k`.
+  Takes a sync or async neo4j driver, session or naip-neo4j client by duck typing; the package doesn't
+  depend on the neo4j driver. A text query is embedded once with `embed_query()` (in a worker thread for
+  `asearch()`).
 - `errors.py`: `EmbeddingError` (wrong vector count) and `ProviderError` (the provider rejected a request; the
   SDK's exception is on `.original`, not chained, because its message can echo the input).
 

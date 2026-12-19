@@ -6,6 +6,14 @@
   vector took about 49 KB, so the default cache of 10,000 could reach about 490 MB; it now takes about 12.7 KB,
   and the default holds about 2,600 such vectors within 32 MiB. `nbytes` gives the running estimate.
   `get_many()` still returns `list[float]` with the same values.
+- New: `search(target, index, query, *, k=10, embedder=None, overfetch=3, match=None, filter=None, rescore=None,
+  properties=None, exclude=("embedding",), database=None)`, `asearch()` with the same arguments, and
+  `SearchHit(element_id, labels, properties, score, raw_score)` (#101). Vector search over a Neo4j vector
+  index: embed a text query once (or take a vector), fetch `k * overfetch` nodes with
+  `db.index.vector.queryNodes`, keep those equal to `match` (in Cypher), then the app's `filter` and `rescore`
+  callbacks, best first, cut to `k`. One fixed Cypher statement with parameters only. Takes a sync or async
+  neo4j driver, session or naip-neo4j client; adds no dependency. New public names, so the next release is a
+  minor (0.2.0).
 
 ## 0.1.0 (2026-12-16)
 - New package (#77, PRD `docs/prd/68-naip-embeddings.md`): one sync embedding client for the apps. Depends on
