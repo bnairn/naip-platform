@@ -1,0 +1,9 @@
+"""The declared schema renders (no database needed)."""
+
+from {{ package }}.schema import SCHEMA
+
+
+def test_schema_renders_one_create_per_object():
+    statements = SCHEMA.statements()
+    assert statements
+    assert all(s.startswith("CREATE ") and " IF NOT EXISTS " in s for s in statements)

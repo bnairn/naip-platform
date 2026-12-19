@@ -60,9 +60,10 @@ uv run --locked python scripts/verify.py   # release metadata: changelog heading
   the tag names quoted in `docs/RELEASING.md`. The workflow updates the downstream apps but not the
   template, so a missed `copier.yml` pin gives new apps the old version. Grep for the old version.
 - **Template changes reach every app generated afterwards**, and existing apps when they run
-  `uvx copier update`. Say so in the PR and list what a generated app gets differently. No test renders
-  the template yet; if you change it, render it with copier into a scratch directory and say whether you
-  did.
+  `uvx copier update`. Say so in the PR and list what a generated app gets differently.
+  `tests/test_template.py` renders the app for each combination of the optional packages and runs its ruff
+  and tests against this workspace, offline; it doesn't run copier itself or `uv lock` against PyPI. If you
+  change the template, also render it with copier into a scratch directory and say whether you did.
 - Packages must not log or trace prompts, model output or user data by default (`NAIP_CAPTURE_PAYLOADS`
   and naip-alerts' `content_free` exist for this). Tests use fakes; no live model calls or API spend.
 - `.github/workflows/secrets.yml` runs gitleaks on every push and PR, over every commit in the PR, so a

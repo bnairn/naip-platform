@@ -1,0 +1,26 @@
+"""Embedding tests with a fake provider (no network, no cost)."""
+
+from naip.embeddings import Embedder
+from naip.embeddings.cache import MemoryCache
+from naip.embeddings.providers import FakeProvider
+
+from {{ package }} import embeddings
+
+
+def test_embed_texts_sends_each_text_once(monkeypatch):
+    provider = FakeProvider(dimensions=8)
+    monkeypatch.setattr(embeddings, "_embedder", Embedder(provider, "text-embedding-3-small",
+                                                          cache=MemoryCache(maxsize=10)))
+    first = embeddings.embed_texts(["alpha", "beta", "alpha"])
+    assert len(first) == 3 and first[0] == first[2] and all(len(v) == 8 for v in first)
+    assert embeddings.embed_texts(["beta"]) == [first[1]]
+    assert len(provider.requests) == 1   # the duplicate and the second call came from the cache
+
+
+def test_embedder_from_env_has_a_bounded_cache(monkeypatch):
+    monkeypatch.setattr(embeddings, "_embedder", None)
+    monkeypatch.setenv("NAIP_EMBED_PROVIDER", "fake")
+    monkeypatch.delenv("NAIP_EMBED_CACHE", raising=False)
+    emb = embeddings.embedder()
+    assert embeddings.embedder() is emb
+    assert isinstance(emb.cache, MemoryCache) and emb.cache.maxsize == embeddings.MEMORY_CACHE_SIZE

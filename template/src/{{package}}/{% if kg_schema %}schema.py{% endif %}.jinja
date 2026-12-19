@@ -1,0 +1,21 @@
+"""{{ app_name }}'s Neo4j schema as code (naip-kg-schema): declared constraints and indexes, checked against the database.
+
+    python -m naip.kg_schema plan  --schema {{ package }}.schema:SCHEMA   # read-only; exit 1 on drift or a missing object
+    python -m naip.kg_schema apply --schema {{ package }}.schema:SCHEMA   # creates what's missing; never drops or alters
+
+The CLI connects with NEO4J_URI, NEO4J_USERNAME, NEO4J_PASSWORD and NEO4J_DATABASE. `naip.kg_schema.apply()` is
+also safe at startup. Versioned data migrations go in `schema/` as `0001_<name>.cypher` files, written to be
+idempotent, and run with `python -m naip.kg_schema migrate --migrations schema/` from a deploy step or by hand.
+"""
+
+from naip.kg_schema import RangeIndex, Schema, UniqueConstraint{% if embeddings %}, VectorIndex{% endif %}
+
+# Examples: replace them with the app's own labels and properties before the first apply.
+SCHEMA = Schema([
+    UniqueConstraint("item_id_unique", "Item", ("id",)),
+    RangeIndex("item_updated_at", "Item", ("updated_at",)),
+{% if embeddings %}
+    # dimensions must equal the embedding model's: 1536 for text-embedding-3-small (or NAIP_EMBED_DIMENSIONS).
+    VectorIndex("item_embedding", "Item", "embedding", dimensions=1536),
+{% endif %}
+])

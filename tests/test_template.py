@@ -1,14 +1,18 @@
-"""Render the template's Python files and build the generated app's settings with no .env file.
+"""Render the template and run the generated app's tests, offline.
 
 A full `copier copy` needs the network (copier runs `uv lock`, which fetches the naip packages from PyPI), so
-this renders the Jinja itself with the answers copier would use. The generated app's tests/test_app.py covers
-the app end to end in its own CI.
+this renders the Jinja itself with the answers copier would use, names included (a file whose name renders
+empty is left out, as copier does). The generated tests then run against this workspace's packages, which are
+the versions `copier.yml` pins (test_copier_pins_are_released_versions).
 """
 
 from __future__ import annotations
 
 import importlib
+import itertools
+import os
 import re
+import subprocess
 import sys
 import tomllib
 from pathlib import Path
@@ -20,13 +24,16 @@ import scripts.release as rel
 
 ROOT = Path(__file__).resolve().parents[1]
 TEMPLATE = ROOT / "template"
-PIN_RE = re.compile(r'^(naip_[a-z]+): \{type: str, default: "([^"]+)"', re.MULTILINE)
+PIN_RE = re.compile(r'^(naip_[a-z_]+): \{type: str, default: "([^"]+)"', re.MULTILINE)
 PINS = dict(PIN_RE.findall((ROOT / "copier.yml").read_text(encoding="utf-8")))
+BASE = ["naip-alerts", "naip-config", "naip-cost", "naip-evals", "naip-llm", "naip-obs"]
+EXTRAS = {"embeddings": "naip-embeddings", "kg_schema": "naip-kg-schema", "agent": "naip-agent-kit"}
 
 
-def _answers(kind: str, package: str) -> dict:
+def _answers(kind: str, package: str, **extras: bool) -> dict:
     return {"app_name": "Test App", "app_slug": "test-app", "package": package, "description": "An AI app",
-            "kind": kind, "llm_model": "claude-opus-5-5", "deploy": "cloudrun", "evals": True, "alerts": True, **PINS}
+            "kind": kind, "llm_model": "claude-opus-5-5", "deploy": "cloudrun", "evals": True, "alerts": True,
+            **dict.fromkeys(EXTRAS, False), **extras, **PINS}
 
 
 def _render(path: Path, answers: dict) -> str:
@@ -37,34 +44,38 @@ def _naip_requirements(rendered: dict) -> dict[str, str]:
     reqs = rendered["project"]["dependencies"] + rendered["dependency-groups"]["dev"]
     found = {}
     for req in reqs:
-        if match := re.fullmatch(r"(naip-[a-z0-9]+)(\[[a-z]+\])?(.*)", req):
+        if match := re.fullmatch(r"(naip-[a-z0-9-]+)(\[[a-z]+\])?([<>=].*)", req):
             found[match.group(1)] = match.group(3)
     return found
 
 
-@pytest.mark.parametrize("kind", ["work", "personal"])
-def test_template_requires_the_naip_packages_from_pypi(kind):
+@pytest.mark.parametrize(("kind", "extras"), [("work", False), ("personal", False), ("work", True)])
+def test_template_requires_the_naip_packages_from_pypi(kind, extras):
     """Each naip package is a PyPI range, the one scripts/release.py moves on release (naip-platform#50)."""
-    text = _render(TEMPLATE / "pyproject.toml.jinja", _answers(kind, "test_app"))
+    text = _render(TEMPLATE / "pyproject.toml.jinja", _answers(kind, "test_app", **dict.fromkeys(EXTRAS, extras)))
     assert "github.com" not in text and "allow-direct-references" not in text
     rendered = tomllib.loads(text)
     found = _naip_requirements(rendered)
-    assert sorted(found) == ["naip-alerts", "naip-config", "naip-cost", "naip-evals", "naip-llm", "naip-obs"]
+    assert sorted(found) == sorted(BASE + (list(EXTRAS.values()) if extras else []))
     for package, spec in found.items():
         assert spec == rel.version_range(PINS[package.replace("-", "_")]), package
     assert found["naip-obs"] == f">={PINS['naip_obs']},<0.{int(PINS['naip_obs'].split('.')[1]) + 1}"
     assert ("naip-config[settings]" + found["naip-config"]) in rendered["project"]["dependencies"]
-    # NP-0004's cooldown would hide a naip release for a week; every naip package is exempt.
+    if extras:
+        assert ("naip-embeddings[openai]" + found["naip-embeddings"]) in rendered["project"]["dependencies"]
+    # NP-0004's cooldown would hide a naip release for a week; every naip package is exempt, including
+    # naip-neo4j, which naip-kg-schema brings in.
     uv = rendered["tool"]["uv"]
     assert uv["exclude-newer"] == "7 days"
-    assert uv["exclude-newer-package"] == dict.fromkeys(found, False)
+    assert uv["exclude-newer-package"] == dict.fromkeys(list(found) + (["naip-neo4j"] if extras else []), False)
 
 
 def test_copier_pins_are_released_versions():
     """The template's defaults are the workspace's current versions, so a new app starts on the latest release."""
     versions = {p.name: p.version for p in rel.discover_packages(ROOT)}
+    assert sorted(PINS) == sorted(name.replace("-", "_") for name in BASE + list(EXTRAS.values()))
     assert {k.replace("_", "-"): v for k, v in PINS.items()} == {
-        name: versions[name] for name in ("naip-obs", "naip-cost", "naip-llm", "naip-evals", "naip-alerts", "naip-config")
+        name: versions[name] for name in BASE + list(EXTRAS.values())
     }
 
 
@@ -75,9 +86,9 @@ def test_version_range_macro_handles_1x():
 
 @pytest.mark.parametrize("kind", ["work", "personal"])
 def test_rendered_python_compiles(kind):
-    answers = _answers(kind, "test_app")
-    files = sorted((TEMPLATE / "src").rglob("*.py.jinja")) + sorted((TEMPLATE / "tests").glob("*.py*.jinja"))
-    assert len(files) >= 5
+    answers = _answers(kind, "test_app", **dict.fromkeys(EXTRAS, True))
+    files = sorted((TEMPLATE / "src").rglob("*.py*.jinja")) + sorted((TEMPLATE / "tests").glob("*.py*.jinja"))
+    assert len(files) >= 11
     for path in files:
         compile(_render(path, answers), str(path), "exec")
 
@@ -107,3 +118,53 @@ def test_generated_settings_build_with_no_env_file(kind, tmp_path, monkeypatch):
     finally:
         for name in [m for m in sys.modules if m == package or m.startswith(package + ".")]:
             del sys.modules[name]
+
+
+def _render_app(answers: dict, dest: Path) -> list[str]:
+    """Write the generated app to `dest` as copier would (without its answers file and `uv lock` task)."""
+    written = []
+    for src in sorted(p for p in TEMPLATE.rglob("*") if p.is_file()):
+        rel_path = src.relative_to(TEMPLATE)
+        if "_copier_conf" in str(rel_path):
+            continue
+        parts = [jinja2.Template(part).render(**answers) for part in rel_path.parts]
+        templated = parts[-1].endswith(".jinja")
+        if templated:
+            parts[-1] = parts[-1].removesuffix(".jinja")
+        if not all(parts):
+            continue                             # a name that renders empty: copier leaves the file out
+        out = dest.joinpath(*parts)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(_render(src, answers) if templated else src.read_text(encoding="utf-8"), encoding="utf-8")
+        written.append("/".join(parts))
+    return written
+
+
+def _run(cmd: list[str], cwd: Path) -> None:
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("NAIP_", "COV_", "PYTEST_"))}
+    env["PYTHONPATH"] = str(cwd / "src")
+    proc = subprocess.run(cmd, check=False, cwd=cwd, env=env, capture_output=True, text=True, timeout=300)
+    assert proc.returncode == 0, f"{' '.join(cmd[2:])} failed:\n{proc.stdout}\n{proc.stderr}"
+
+
+COMBINATIONS = [("work", *flags) for flags in itertools.product([False, True], repeat=3)] + [
+    ("personal", True, True, True)]
+
+
+@pytest.mark.parametrize(("kind", "embeddings", "kg_schema", "agent"), COMBINATIONS)
+def test_generated_app_passes_its_own_tests_and_lint(kind, embeddings, kg_schema, agent, tmp_path):
+    """Each combination of the optional packages renders an app whose ruff check and tests pass, as its CI runs them."""
+    flags = {"embeddings": embeddings, "kg_schema": kg_schema, "agent": agent}
+    package = f"app_{kind}_{''.join(str(int(v)) for v in flags.values())}"
+    app = tmp_path / "app"
+    written = _render_app(_answers(kind, package, **flags), app)
+    for flag, module, test in [("embeddings", "embeddings", "test_embeddings"), ("kg_schema", "schema", "test_schema"),
+                               ("agent", "agent", "test_agent")]:
+        assert (f"src/{package}/{module}.py" in written) is flags[flag]
+        assert (f"tests/{test}.py" in written) is flags[flag]
+    assert "tests/test_app.py" in written and "tests/test_evals.py" in written
+    env_example = (app / ".env.example").read_text(encoding="utf-8")
+    assert ("NAIP_EMBED_PROVIDER=" in env_example) is embeddings
+    assert ("NEO4J_URI=" in env_example) is kg_schema
+    _run([sys.executable, "-m", "ruff", "check", "--no-cache", "."], app)
+    _run([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "tests"], app)

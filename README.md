@@ -256,8 +256,11 @@ cd my-app && uv sync --locked && uv run pytest -q   # copier ran `uv lock`; comm
 You get a FastAPI service and a scheduled job, already wired to naip-obs (logs, traces, dashboard events),
 naip-cost and naip-llm (work apps: Anthropic directly; personal apps: OpenRouter), naip-evals regression
 gates in CI, naip-alerts (a failure page and a dead-man's-switch heartbeat on the job), and, for Cloud Run,
-keyless deploy-on-merge plus `infra/setup.sh` for the one-time setup. `uvx copier update --trust` inside an
-app pulls later template changes.
+keyless deploy-on-merge plus `infra/setup.sh` for the one-time setup. Three questions, all off by default, add
+naip-embeddings ("uses embeddings?": `embeddings.py` with a bounded cache), naip-kg-schema ("Neo4j schema?":
+`schema.py` with the declared constraints and indexes) and naip-agent-kit ("agent loop?": `agent.py`, a tool
+loop on the app's model client), each with an offline test. `uvx copier update --trust` inside an app pulls
+later template changes.
 
 ## Releasing
 

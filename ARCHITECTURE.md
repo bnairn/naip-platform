@@ -427,9 +427,11 @@ merge to main touching packages/naip-*/pyproject.toml
 
 `copier.yml` (`_subdirectory: template`) asks for the app name/slug/package, `kind` (`work`: Anthropic directly;
 `personal`: OpenRouter, so naip-llm gets the `openai` extra), `llm_model`, `deploy` (`cloudrun` or `none`), GCP
-project and region, `evals` and `alerts`. Hidden answers `naip_obs` ... `naip_alerts` and `naip_config` hold
-the current versions; `pyproject.toml.jinja` turns each into a PyPI range with the same rule as
-`release.py`'s `version_range()`.
+project and region, `evals` and `alerts`, and three optional packages, all off by default: `embeddings`
+(naip-embeddings with the `openai` extra), `kg_schema` (naip-kg-schema) and `agent` (naip-agent-kit). Hidden
+answers `naip_obs` ... `naip_config`, `naip_embeddings`, `naip_kg_schema` and `naip_agent_kit` hold the current
+versions; `pyproject.toml.jinja` turns each into a PyPI range with the same rule as `release.py`'s
+`version_range()`.
 
 A generated app (`requires-python >= 3.13`, its own `exclude-newer = "7 days"` with every naip package it
 installs exempted through `exclude-newer-package`, so a release locks the same day) gets:
@@ -441,7 +443,17 @@ installs exempted through `exclude-newer-package`, so a release locks the same d
   `RunContext`, wrapped in `RequestEvents`; `get_settings()` and `obs.configure()` in the lifespan.
 - `src/<package>/jobs.py`: `python -m <package>.jobs <name>`; each job runs in a `RunContext` and, with
   `alerts`, a heartbeat and a critical page on failure.
-- `tests/test_app.py`, and `tests/test_evals.py` when `evals` is on (naip-evals in the dev group).
+- With `embeddings`: `src/<package>/embeddings.py`, `embedder()` from `Embedder.from_env()` with a
+  `MemoryCache(maxsize=1_000)` when `NAIP_EMBED_CACHE` is `memory` (the package default of 10,000 vectors is about
+  490 MB on 0.1.0), and `embed_texts()`. With `kg_schema`: `src/<package>/schema.py`, an example `SCHEMA` for
+  `python -m naip.kg_schema plan|apply --schema <package>.schema:SCHEMA` (plus a 1536-dimension `VectorIndex`
+  when `embeddings` is on), and `naip-neo4j` in the cooldown exemptions too. With `agent`: `src/<package>/agent.py`,
+  a `ToolRegistry` with one example tool and `run(question)` on the app's `llm()`. Each adds its block to
+  `.env.example` (`NAIP_EMBED_*` and `OPENAI_API_KEY`; `NEO4J_*`), README and CLAUDE.md. `infra/setup.sh` still
+  passes only the model key; the README tells the owner to add the others.
+- `tests/test_app.py`, and `tests/test_evals.py` when `evals` is on (naip-evals in the dev group);
+  `tests/test_embeddings.py` (`FakeProvider`), `tests/test_schema.py` and `tests/test_agent.py` (`FakeLLM`) with
+  their options.
 - `.github/workflows/ci.yml` (lint and tests); with `deploy == cloudrun`, `deploy.yml` (tests, then a keyless
   Workload Identity Federation login, image build and push to Artifact Registry, `gcloud run deploy` and
   `gcloud run jobs update`) and `infra/setup.sh` for the one-time GCP setup.
@@ -453,8 +465,11 @@ installs exempted through `exclude-newer-package`, so a release locks the same d
 `tests/test_template.py` renders the Python files of `src/` and `tests/` with Jinja for both `kind`s, checks
 that they compile, and imports the rendered `settings.py` and builds its settings with no `.env` file. It also
 renders `pyproject.toml` and checks the naip ranges, the cooldown exemptions, and that `copier.yml`'s versions
-equal the workspace's. Nothing in this repo runs a whole `copier copy` (`uv lock` needs PyPI); the generated
-app's own `tests/test_app.py` covers the app end to end in its CI.
+equal the workspace's. For each of the 8 combinations of `embeddings`, `kg_schema` and `agent` (work), plus
+personal with all three, it renders the whole app as copier would (file names included) and runs the generated
+app's `ruff check` and `pytest` in a subprocess against this workspace's packages (hence `fastapi` and `httpx`
+in the root dev group). Nothing in this repo runs a whole `copier copy` (`uv lock` needs PyPI); the generated
+app's own CI covers that.
 
 ## Dashboards and uptime
 
