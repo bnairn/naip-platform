@@ -156,7 +156,10 @@ extra `openai` adds `openai>=2.0` for the OpenRouter/OpenAI/Ollama backends.
 Policy (from `client.py`): each attempt is a naip-obs `llm()` span, so it produces an `llm` event. Retryable
 errors (408/409/429/5xx, connection, timeout, after the SDK's own retries) and refusals move to the next fallback
 model; a `max_tokens` stop raises `TruncatedResponse`; structured output that fails validation is retried once on
-the same model, then `InvalidOutput`. An optional naip-cost budget is checked before the call and an optional
+the same model, then `InvalidOutput`. Backends don't validate structured output (the Anthropic backend sends the
+schema in `output_config.format` via `messages.create`, not `messages.parse`): `LLM` records usage and spend and
+checks the stop reason first, then validates `Raw.text`, so a cut-off or refused answer is never a validation
+error and every billed call is recorded. An optional naip-cost budget is checked before the call and an optional
 ledger records spend after it. Configuration is `NAIP_LLM_*` (README table); the app name defaults to
 `NAIP_WORKLOAD`.
 

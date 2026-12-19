@@ -228,9 +228,11 @@ class LLM:
                                                 model=model, purpose=purpose)
                     if raw.stop == STOP_REFUSED:
                         raise Refused(f"{model} declined {purpose!r}", model=model, purpose=purpose)
-                    if req.get("output") is not None and raw.parsed is None:
-                        raise InvalidOutput(f"{model} returned no parsed output for {purpose!r}",
-                                            model=model, purpose=purpose)
+                    # Validate only here, after usage, spend and the stop reason: a cut-off answer is
+                    # TruncatedResponse and a declined one Refused, never a validation error (#103).
+                    output = req.get("output")
+                    if output is not None and raw.parsed is None:
+                        raw.parsed = output.model_validate_json(raw.text)
                     return raw
             except (InvalidOutput, ValueError) as e:   # pydantic ValidationError and JSON errors are ValueErrors
                 if attempt == 2:

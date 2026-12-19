@@ -71,11 +71,11 @@ class AnthropicBackend:
         return (self.client.beta.messages if beta else self.client.messages), kw
 
     @staticmethod
-    def _raw(resp: Any, model: str, parsed: Any = None) -> Raw:
+    def _raw(resp: Any, model: str) -> Raw:
         text = "".join(b.text for b in resp.content if getattr(b, "type", None) == "text")
         reason = resp.stop_reason
         stop = STOP_TRUNCATED if reason == "max_tokens" else STOP_REFUSED if reason == "refusal" else STOP_OK
-        return Raw(text, parsed, stop, reason, resp.usage, getattr(resp, "model", None) or model, response=resp)
+        return Raw(text, None, stop, reason, resp.usage, getattr(resp, "model", None) or model, response=resp)
 
     def stream(self, *, model: str, system: str | list | None, messages: list, max_tokens: int,
                effort: str | None, **extra: Any) -> Iterator[str | Raw]:
@@ -88,13 +88,15 @@ class AnthropicBackend:
 
     def complete(self, *, model: str, system: str | list | None, messages: list, max_tokens: int,
                  output: type[BaseModel] | None, effort: str | None, **extra: Any) -> Raw:
+        """With `output`, the schema goes in `output_config.format` and `parsed` stays None: the LLM class
+        validates the text only after it has recorded usage and checked the stop reason. The SDK's `parse()`
+        validated inside the call, so a cut-off or refused answer raised a ValidationError instead (#103)."""
         api, kw = self._prepare(model, system, messages, max_tokens, effort, extra)
         if output is not None:
-            resp = api.parse(output_format=output, **kw)
-            parsed = getattr(resp, "parsed_output", None)
-        else:
-            resp, parsed = api.create(**kw), None
-        return self._raw(resp, model, parsed)
+            from anthropic import transform_schema
+            fmt = {"type": "json_schema", "schema": transform_schema(output)}
+            kw["output_config"] = {**kw.get("output_config", {}), "format": fmt}
+        return self._raw(api.create(**kw), model)
 
 
 def _flatten(content: Any) -> Any:
@@ -194,6 +196,6 @@ class OpenAIBackend:
         text = choice.message.content or ""
         reason = choice.finish_reason
         stop = self._stop(reason, getattr(choice.message, "refusal", None))
-        parsed = output.model_validate_json(text) if (output is not None and stop == STOP_OK) else None
-        return Raw(text, parsed, stop, reason, resp.usage, getattr(resp, "model", None) or model,
+        # `parsed` stays None: the LLM class validates after recording usage, so an invalid answer is still billed.
+        return Raw(text, None, stop, reason, resp.usage, getattr(resp, "model", None) or model,
                    cost_usd=self._cost(resp.usage), response=resp)

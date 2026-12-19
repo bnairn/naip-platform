@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+- Structured output (`call(..., output=Model)`) checks the stop reason before it validates. The Anthropic
+  backend used the SDK's `messages.parse()`, which validated the JSON inside the call, so a `max_tokens`
+  cut-off became two paid calls and `InvalidOutput`, and a refusal whose text wasn't JSON became `InvalidOutput`
+  instead of moving to the next fallback model. Neither call's usage reached the span or the ledger. Now a
+  cut-off raises `TruncatedResponse` after one call, a refusal raises `Refused` and falls back, and every
+  call's usage and spend are recorded, including an answer that fails validation.
+- The Anthropic backend sends the schema with `messages.create` in `output_config.format` (from
+  `anthropic.transform_schema`), not `messages.parse(output_format=...)`. The schema sent is the one `parse()` built.
+- Backends now return `Raw.parsed=None` for structured output; `LLM` validates `Raw.text` with
+  `output.model_validate_json` after recording usage. A custom backend that fills `parsed` itself still wins.
+  A clean stop with invalid JSON is retried once on the same model, then `InvalidOutput`, as before.
+
 ## 0.3.0 (2026-12-15)
 - Published to PyPI (NP-0017), with package metadata: README, MIT license, source and changelog links.
 - `LLM.from_env()` and the OpenRouter backend read every variable through naip-config (`env_str`, `env_int`,
