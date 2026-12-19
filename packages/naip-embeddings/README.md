@@ -49,6 +49,40 @@ dimensions=1536, batch_size=64, ledger=ledger, budget=ledger.budget(daily_usd=5)
 
 `embed_query(text)` is `embed([text], input_type="query")` and returns one vector; it raises on failure.
 
+## Vector search (`search()`, `asearch()`)
+
+The retrieval step apps repeat over a Neo4j vector index: embed the query once, ask the index for more than you
+need, drop what doesn't belong, rescore, cut.
+
+```python
+from naip.embeddings import search, asearch
+
+hits = search(driver, "memory_embedding", query, embedder=emb, k=5,
+              match={"user_id": user_id, "superseded_by": None},       # equality, in Cypher; None = absent
+              filter=lambda h: h.properties["kind"] != "draft",         # Python, after the query
+              rescore=lambda h: h.raw_score * recency(h.properties["created_at"]))
+for h in hits:
+    h.element_id, h.labels, h.properties, h.score, h.raw_score
+
+hits = await asearch(async_driver, "topic_embedding", qvec, k=10)      # a vector instead of text + embedder
+```
+
+- **Target**: a neo4j `Driver`, `Session` or naip-neo4j `Neo4j` client (async: `AsyncDriver`, `AsyncSession`,
+  `AsyncNeo4j`). Anything with `run()` is used as a session; otherwise `session(database=...)` is opened.
+  naip-embeddings doesn't import the driver.
+- **Query**: a vector, or a text with `embedder=` (one `embed_query()` call: one `llm` event, none on a cache
+  hit; `asearch()` runs it in a worker thread).
+- **Order of work**: `db.index.vector.queryNodes(index, k * overfetch, vector)` (`overfetch` defaults to 3) →
+  `match` in the same Cypher statement → `filter(hit)` → `rescore(hit)` sets `score` (`raw_score` keeps the
+  index's) → sort by `score`, best first → the first `k`. If the filters drop more than the over-fetch covers,
+  fewer than `k` come back; raise `overfetch` for selective filters.
+- **Returned properties**: all of the node's, less `exclude` (default `("embedding",)`, so the vector isn't
+  sent back), or only the names in `properties=[...]` (missing ones are `None`).
+- **Cypher**: one fixed statement (`naip.embeddings._search.CYPHER`); the index name, `match`, `properties` and
+  `exclude` are parameters, so no input is ever spliced into the query text. Driver errors (a missing index)
+  propagate.
+- Nothing here logs or traces the query text, the vector or the returned properties.
+
 ## Cache
 
 The key is the SHA-256 hex digest of `json.dumps([provider.cache_id, model, dimensions, input_type, text])`,
