@@ -487,6 +487,9 @@ app's own CI covers that.
   - `scripts/uptime.py` (standard library only) from a systemd timer on the naip-agents VM every 5 minutes,
     `source = "vm"`. `deploy/vm/` has the units and Bryan's install steps; the token comes from 1Password via
     `op run`. Without `NAIP_EVENTS_TOKEN` it exits 2 and sends nothing; `--dry-run` probes without sending.
+    After a successful push it pings `NAIP_HEARTBEAT_URL_UPTIME` with naip-alerts' `HeartbeatClient` (the
+    unit adds the package with `uv run --with`), so a check outside the VM alerts when the probe goes quiet.
+    Unset is a no-op.
   - `.github/workflows/uptime.yml` on a `*/15` cron and on dispatch, `source = "github"`, as a backstop: GitHub
     ran that cron 4 times in 45 hours (#14). Without `NAIP_EVENTS_TOKEN` it skips.
 - naip-control's `tools/outcomes.py` reads `run`, `http`, `llm`, `uptime` and `eval` events from the same Loki

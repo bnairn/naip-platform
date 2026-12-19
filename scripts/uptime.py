@@ -8,7 +8,11 @@ judgement; the workflow stays as a backstop. `tests/test_uptime.py` keeps the tw
     NAIP_EVENTS_TOKEN=... python3 -I scripts/uptime.py --source vm
     python3 -I scripts/uptime.py --dry-run          # probe and print, send nothing (no token needed)
 
-Numbers only: no response body is read or sent. The token is never printed.
+After a successful push it pings the dead-man heartbeat in `NAIP_HEARTBEAT_URL_UPTIME` with naip-alerts'
+`HeartbeatClient`, so a check outside the VM alerts if the probe (or the VM) goes quiet. Unset is a no-op,
+and naip-alerts is imported only when the URL is set; everything else is the standard library.
+
+Numbers only: no response body is read or sent. The token and the heartbeat URL are never printed.
 """
 
 from __future__ import annotations
@@ -28,6 +32,7 @@ from dataclasses import dataclass
 ENDPOINT = "https://otlp-gateway-prod-us-west-0.grafana.net/otlp/v1/logs"
 INSTANCE_ID = "1961754"
 TIMEOUT_S = 20.0
+HEARTBEAT_ENV = "NAIP_HEARTBEAT_URL_UPTIME"
 
 
 @dataclass(frozen=True)
@@ -113,7 +118,30 @@ def push(body: dict, token: str, fetch: Callable[[urllib.request.Request, float]
         return 0
 
 
-def main(argv: list[str] | None = None, fetch: Callable[[urllib.request.Request, float], int] = _http_status) -> int:
+def heartbeat() -> str:
+    """Ping the dead-man check as a success. Never raises and never prints the URL (anyone holding it can ping).
+
+    Returns "unset", "ok", "failed", "error" or "no naip-alerts". A ping that doesn't arrive is what the check
+    alerts on, so a missing package or a dead endpoint only needs a line on stderr here.
+    """
+    url = os.environ.get(HEARTBEAT_ENV, "").strip()
+    if not url:
+        return "unset"
+    try:
+        from naip.alerts import HeartbeatClient
+    except ImportError:
+        print(f"{HEARTBEAT_ENV} is set but naip-alerts isn't installed; not pinged", file=sys.stderr)
+        return "no naip-alerts"
+    try:
+        result = HeartbeatClient(url, timeout=10.0).ping_ok()
+    except Exception as exc:  # noqa: BLE001 - a bad URL or a client bug must not fail the probe
+        print(f"heartbeat: {type(exc).__name__}", file=sys.stderr)
+        return "error"
+    return "ok" if result.ok else "failed"
+
+
+def main(argv: list[str] | None = None, fetch: Callable[[urllib.request.Request, float], int] = _http_status,
+         beat: Callable[[], str] = heartbeat) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--source", default="vm", help='value of the events\' "source" attribute (default: vm)')
     ap.add_argument("--dry-run", action="store_true", help="probe and print; send nothing")
@@ -132,7 +160,11 @@ def main(argv: list[str] | None = None, fetch: Callable[[urllib.request.Request,
         return 0
     code = push(payload(records), token, fetch)
     print(f"Grafana push: {code:03d}")
-    return 0 if 200 <= code < 300 else 1
+    if not 200 <= code < 300:
+        return 1
+    # Only a run whose events reached Grafana pings, so a probe that can't push goes as quiet as a stopped VM.
+    print(f"Heartbeat: {beat()}")
+    return 0
 
 
 if __name__ == "__main__":

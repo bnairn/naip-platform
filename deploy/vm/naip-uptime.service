@@ -9,9 +9,11 @@ Type=oneshot
 User=agent
 Group=agent
 # NAIP_EVENTS_TOKEN comes from 1Password through `op run`, like the loop's other units.
-# /etc/naip/uptime.env.op holds only the reference line (see README.md), never the token itself.
+# /etc/naip/uptime.env.op holds only the reference lines (see README.md), never the token itself.
+# uv adds naip-alerts for the optional dead-man heartbeat (NAIP_HEARTBEAT_URL_UPTIME); the probe is stdlib.
 EnvironmentFile=/etc/naip/op.env
-ExecStart=/usr/bin/op run --env-file=/etc/naip/uptime.env.op -- /usr/bin/python3 -I /usr/local/lib/naip/uptime.py --source vm
+Environment=PATH=/home/agent/.local/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=/usr/bin/op run --env-file=/etc/naip/uptime.env.op -- /home/agent/.local/bin/uv run --no-project --with "naip-alerts>=0.2.0,<0.3" python3 -I /usr/local/lib/naip/uptime.py --source vm
 TimeoutStartSec=120
 NoNewPrivileges=yes
 PrivateTmp=yes
