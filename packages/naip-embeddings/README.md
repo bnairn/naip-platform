@@ -4,8 +4,8 @@ One embedding client for every Nairn AI Projects app: batching, truncation, fail
 never stores text, and cost through naip-obs `llm` events. Design: [`docs/prd/68-naip-embeddings.md`](../../docs/prd/68-naip-embeddings.md).
 
 ```
-naip-embeddings[openai]>=0.1.0,<0.2     # OpenAI or an OpenAI-compatible endpoint (adds openai and tiktoken)
-naip-embeddings[voyage]>=0.1.0,<0.2     # Voyage AI (adds voyageai)
+naip-embeddings[openai]>=0.2.0,<0.3     # OpenAI or an OpenAI-compatible endpoint (adds openai and tiktoken)
+naip-embeddings[voyage]>=0.2.0,<0.3     # Voyage AI (adds voyageai)
 ```
 
 ```python

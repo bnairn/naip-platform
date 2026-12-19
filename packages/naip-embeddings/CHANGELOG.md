@@ -1,6 +1,6 @@
 # naip-embeddings changelog
 
-## Unreleased
+## 0.2.0 (2026-12-19)
 - `MemoryCache` stores vectors as `array('d')` instead of tuples of floats, and takes
   `max_bytes` (default 32 MiB, `None` for no byte bound) alongside `maxsize` (#94). In 0.1.0 a 1536-dimension
   vector took about 49 KB, so the default cache of 10,000 could reach about 490 MB; it now takes about 12.7 KB,

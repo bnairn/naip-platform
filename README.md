@@ -14,7 +14,7 @@ versioned packages. New packages are specified in issues labelled `enhancement`.
 | [`naip-neo4j`](packages/naip-neo4j) | One Neo4j driver wrapper, sync and async: Aura-safe defaults, bounded retries, `read`/`write`/`batch`, JSON-safe values | 0.1.1 |
 | [`naip-kg-schema`](packages/naip-kg-schema) | Neo4j schema as code: declared constraints and indexes with drift checks and a duplicate preflight, versioned migrations recorded in the graph, a CLI | 0.1.0 |
 | [`naip-agent-kit`](packages/naip-agent-kit) | One tool loop on naip-llm for both backends, a tool registry with argument validation, an approval gate that fails closed | 0.1.1 |
-| [`naip-embeddings`](packages/naip-embeddings) | One embedding client: OpenAI (or compatible) and Voyage, batching, truncation, failure isolation, a text-free cache, cost as `llm` events | 0.1.0 |
+| [`naip-embeddings`](packages/naip-embeddings) | One embedding client: OpenAI (or compatible) and Voyage, batching, truncation, failure isolation, a text-free cache, cost as `llm` events | 0.2.0 |
 
 ## Install in an app
 
@@ -27,7 +27,7 @@ naip-obs>=0.7.0,<0.8
 naip-cost>=0.3.1,<0.4
 naip-agent-kit>=0.1.1,<0.2
 naip-kg-schema>=0.1.0,<0.2   # only in an app that owns a Neo4j schema
-naip-embeddings[openai]>=0.1.0,<0.2   # only in an app that embeds text ([voyage] for Voyage)
+naip-embeddings[openai]>=0.2.0,<0.3   # only in an app that embeds text ([voyage] for Voyage)
 ```
 
 With uv's `exclude-newer` cooldown (NP-0004), exempt the naip packages so a release locks the same day:
@@ -132,7 +132,7 @@ naip-config[settings]>=0.2.0,<0.3
 naip-neo4j>=0.1.1,<0.2
 naip-kg-schema>=0.1.0,<0.2
 naip-agent-kit>=0.1.1,<0.2
-naip-embeddings[openai]>=0.1.0,<0.2
+naip-embeddings[openai]>=0.2.0,<0.3
 ```
 
 List only what the app imports: PyPI brings in the naip packages these depend on (naip-config, for most).
