@@ -45,7 +45,7 @@ Every package:
 - ships into the shared `naip` namespace: there is no `src/naip/__init__.py`, so `naip.obs`, `naip.cost`, ...
   coexist as an implicit namespace package across separately installed wheels;
 - is versioned on its own. The version is in `pyproject.toml` and repeated as `__version__` in the package's
-  `__init__.py`.
+  `__init__.py`; `tests/test_versions.py` fails if the two differ for any package.
 
 Versions on `main` (each has a tag and is on PyPI, NP-0017): naip-obs 0.7.0, naip-cost 0.3.1, naip-config
 0.2.0, naip-llm 0.4.0, naip-alerts 0.2.0, naip-neo4j 0.1.1, naip-evals 0.1.1, naip-agent-kit 0.1.1,

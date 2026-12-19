@@ -1,5 +1,9 @@
 # naip-agent-kit changelog
 
+## Unreleased
+- `naip.agent_kit.__version__` is `"0.1.1"`, matching the package version. The 0.1.1 release still reported
+  `"0.1.0"` (#115).
+
 ## 0.1.1 (2026-12-17)
 - A call to a tool name the run didn't offer (unregistered, or hidden by `available`) now opens its `tool` span,
   and so its `tool` event, as `unknown_tool` instead of the name the model generated (#97). The model's
