@@ -1422,7 +1422,7 @@ requires-dist = [{ name = "naip-config", editable = "packages/naip-config" }]
 
 [[package]]
 name = "naip-config"
-version = "0.1.1"
+version = "0.2.0"
 source = { editable = "packages/naip-config" }
 
 [package.optional-dependencies]

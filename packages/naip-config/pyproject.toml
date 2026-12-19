@@ -1,6 +1,6 @@
 [project]
 name = "naip-config"
-version = "0.1.1"
+version = "0.2.0"
 description = "Settings for Nairn AI Projects: typed environment readers, the canonical variable names, and pydantic-settings blocks for apps"
 requires-python = ">=3.11"
 readme = "README.md"
