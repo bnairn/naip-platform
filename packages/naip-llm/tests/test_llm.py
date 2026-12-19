@@ -30,8 +30,8 @@ class APIConnectionError(Exception):
     pass
 
 
-def amsg(text="hi", stop="end_turn", model="claude-opus-5-5", parsed=None):
-    return NS(content=[NS(type="text", text=text)], stop_reason=stop, model=model, parsed_output=parsed,
+def amsg(text="hi", stop="end_turn", model="claude-opus-5-5"):
+    return NS(content=[NS(type="text", text=text)], stop_reason=stop, model=model,
               usage=NS(input_tokens=1000, output_tokens=100, cache_read_input_tokens=0,
                        cache_creation_input_tokens=0))
 
@@ -118,12 +118,104 @@ class Item(BaseModel):
 
 
 def test_structured_output_retries_once_then_invalid():
-    llm, fake = make([ValueError("bad json"), amsg(parsed=Item(name="a"))])
-    r = llm.call("extract", prompt="p", output=Item)
-    assert r.parsed == Item(name="a") and fake.calls[0]["output_format"] is Item
-    llm, _ = make([ValueError("bad"), ValueError("bad again")])
+    ledger = Ledger()
+    llm, fake = make([amsg('{"nom": 1}'), amsg('{"name": "a"}')], ledger=ledger)
+    r = llm.call("extract", prompt="p", output=Item, effort="low")
+    assert r.parsed == Item(name="a")
+    assert ledger.spent() == pytest.approx(0.012)          # the invalid first answer is billed too
+    sent = fake.calls[0]
+    assert "output_format" not in sent and sent["output_config"]["effort"] == "low"
+    assert sent["output_config"]["format"]["type"] == "json_schema"
+    assert sent["output_config"]["format"]["schema"]["properties"]["name"]["type"] == "string"
+    llm, _ = make([amsg("not json"), amsg('{"name": 3}')])
     with pytest.raises(InvalidOutput):
         llm.call("extract", prompt="p", output=Item)
+
+
+# ------------------------------------- structured output through the real anthropic SDK (#103)
+# Fakes that return parsed_output=None on a cut-off hide the bug: the SDK's parse() raised there instead.
+class Transport:
+    """Answers /v1/messages from a script of (stop_reason, text, model) and keeps each request body."""
+
+    def __init__(self, script):
+        self.script, self.bodies, self.paths = list(script), [], []
+
+    def __call__(self, request):
+        import json
+
+        import httpx2
+
+        self.bodies.append(json.loads(request.content))
+        self.paths.append(request.url.path)
+        stop, text, model = self.script.pop(0)
+        return httpx2.Response(200, json={
+            "id": "msg_1", "type": "message", "role": "assistant", "model": model,
+            "content": [{"type": "text", "text": text}], "stop_reason": stop, "stop_sequence": None,
+            "usage": {"input_tokens": 1000, "output_tokens": 100}})
+
+
+def sdk_llm(script, monkeypatch, server_fallback=True, **kw):
+    import anthropic
+    import httpx2
+
+    from naip import obs
+
+    transport, spans = Transport(script), []
+
+    class Span:
+        def record_usage(self, usage, model=None, cost_usd=None):
+            spans.append((model, usage.output_tokens, cost_usd))
+
+    class SpanCM:
+        def __enter__(self):
+            return Span()
+
+        def __exit__(self, *a):
+            return False
+
+    monkeypatch.setattr(obs, "llm", lambda *a, **k: SpanCM())
+    client = anthropic.Anthropic(api_key="fake-key", max_retries=0,
+                                 http_client=httpx2.Client(transport=httpx2.MockTransport(transport)))
+    ledger = Ledger()
+    llm = LLM(AnthropicBackend(client, server_fallback=server_fallback), "claude-opus-5-5", ledger=ledger, **kw)
+    return llm, transport, spans, ledger
+
+
+def test_sdk_structured_cutoff_is_truncated_after_one_call(monkeypatch):
+    llm, transport, spans, ledger = sdk_llm([("max_tokens", '{"name": "abc', "claude-opus-5-5")], monkeypatch,
+                                            fallback_models=["claude-sonnet-5-5"])
+    with pytest.raises(TruncatedResponse):
+        llm.call("extract", prompt="p", output=Item, max_tokens=10)
+    assert len(transport.bodies) == 1
+    assert transport.bodies[0]["output_config"]["format"]["type"] == "json_schema"
+    assert spans == [("claude-opus-5-5", 100, pytest.approx(0.006))]
+    assert ledger.spent() == pytest.approx(0.006)
+
+
+def test_sdk_structured_refusal_moves_to_next_model(monkeypatch):
+    llm, transport, spans, ledger = sdk_llm(
+        [("refusal", "I can't help with that.", "claude-opus-5-5"), ("end_turn", '{"name": "a"}', "claude-sonnet-5-5")],
+        monkeypatch, fallback_models=["claude-sonnet-5-5"])
+    r = llm.call("extract", prompt="p", output=Item)
+    assert r.parsed == Item(name="a") and r.tried == ["claude-opus-5-5", "claude-sonnet-5-5"]
+    assert [b["model"] for b in transport.bodies] == ["claude-opus-5-5", "claude-sonnet-5-5"]
+    assert transport.paths == ["/v1/messages", "/v1/messages"] and len(spans) == 2
+    assert ledger.spent() > 0.006                  # the refused call is in the ledger too
+    llm, _, _, _ = sdk_llm([("refusal", "No.", "claude-opus-5-5")], monkeypatch)
+    with pytest.raises(Refused):
+        llm.call("extract", prompt="p", output=Item)
+
+
+def test_sdk_structured_invalid_after_clean_stop_retries_once(monkeypatch):
+    llm, transport, spans, ledger = sdk_llm(
+        [("end_turn", '{"name": 1}', "claude-opus-5-5"), ("end_turn", "{}", "claude-opus-5-5")], monkeypatch,
+        server_fallback=False, fallback_models=["claude-sonnet-5-5"])
+    with pytest.raises(InvalidOutput):
+        llm.call("extract", prompt="p", output=Item)
+    assert len(transport.bodies) == 2 and len(spans) == 2
+    assert ledger.spent() == pytest.approx(0.012)
+    llm, transport, _, _ = sdk_llm([("end_turn", '{"name": "ok"}', "claude-opus-5-5")], monkeypatch)
+    assert llm.call("extract", prompt="p", output=Item).parsed == Item(name="ok")
 
 
 def test_ledger_and_budget():
