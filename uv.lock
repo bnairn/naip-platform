@@ -1490,7 +1490,7 @@ requires-dist = [{ name = "naip-neo4j", editable = "packages/naip-neo4j" }]
 
 [[package]]
 name = "naip-llm"
-version = "0.3.0"
+version = "0.4.0"
 source = { editable = "packages/naip-llm" }
 dependencies = [
     { name = "anthropic" },

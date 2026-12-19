@@ -7,7 +7,7 @@ versioned packages. New packages are specified in issues labelled `enhancement`.
 |---|---|---|
 | [`naip-obs`](packages/naip-obs) | Structured logs, OpenTelemetry traces, LLM spans with tokens and cost; Langfuse via OTLP | 0.6.0 |
 | [`naip-cost`](packages/naip-cost) | The one dated price table, usage normalisation, cost ledger with attribution, budget guard | 0.3.1 |
-| [`naip-llm`](packages/naip-llm) | One client for every app: Anthropic or OpenRouter/OpenAI, fallbacks, guardrails, cost | 0.3.0 |
+| [`naip-llm`](packages/naip-llm) | One client for every app: Anthropic or OpenRouter/OpenAI, fallbacks, guardrails, cost | 0.4.0 |
 | [`naip-evals`](packages/naip-evals) | CI regression checks: prompt cache, routing, cost, latency, tools, output | 0.1.1 |
 | [`naip-alerts`](packages/naip-alerts) | ntfy and Slack pages, quiet hours, JSONL history, dead-man's-switch heartbeats | 0.2.0 |
 | [`naip-config`](packages/naip-config) | Typed environment readers, one error for every missing variable, redaction, the canonical variable names; pydantic-settings blocks for apps | 0.2.0 |
@@ -125,7 +125,7 @@ Install in an app from PyPI (the runtime packages, and naip-evals in the dev gro
 ```
 naip-obs>=0.6.0,<0.7
 naip-cost>=0.3.1,<0.4
-naip-llm>=0.3.0,<0.4
+naip-llm>=0.4.0,<0.5
 naip-evals>=0.1.1,<0.2
 naip-alerts>=0.2.0,<0.3
 naip-config[settings]>=0.2.0,<0.3

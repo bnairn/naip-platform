@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.0 (2026-12-19)
 - Structured output (`call(..., output=Model)`) checks the stop reason before it validates. The Anthropic
   backend used the SDK's `messages.parse()`, which validated the JSON inside the call, so a `max_tokens`
   cut-off became two paid calls and `InvalidOutput`, and a refusal whose text wasn't JSON became `InvalidOutput`
