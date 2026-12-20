@@ -318,7 +318,8 @@ One model-driven tool loop, a tool registry and an approval gate (PRD `docs/prd/
   stream drops tool-call deltas. `stop` is `done`, `max_steps`, `refused` (naip-llm raised `Refused`) or
   `truncated` (`max_tokens` / `length`; that response's tool calls don't run). `fallback_without_tools` covers
   `ModelUnavailable` only. Bad tool calls and tool exceptions become error results naming the field or the
-  exception type; results are cut to `max_result_chars`.
+  exception type; results are cut to `max_result_chars`. `finalize(messages)` gets the messages after the last
+  tool round; with `finalize_sees_reply=True` and `stop="done"` they also end with the model's last reply.
 - `_wire.py`: private adapters for the two formats, chosen by `llm.backend.name` (`"anthropic"`: Messages
   `tool_use`/`tool_result` blocks, all results in one user message, `pause_turn` sent back unchanged; any other
   name: chat-completions `tool_calls` and one `tool` message per result). Responses are read as objects or dicts.

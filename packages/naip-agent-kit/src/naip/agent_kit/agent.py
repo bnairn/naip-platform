@@ -107,11 +107,20 @@ class Agent:
     def __init__(self, llm: Any, tools: ToolRegistry, *, approvals: Approvals | None = None,
                  purpose: str = "agent", max_steps: int = 10, on_max_steps: Literal["final_call", "stop"] = "stop",
                  fallback_without_tools: bool = False, max_result_chars: int = 60_000,
-                 finalize: Callable[[list], str | Iterator[str]] | None = None, **call_kwargs: Any) -> None:
+                 finalize: Callable[[list], str | Iterator[str]] | None = None, finalize_sees_reply: bool = False,
+                 **call_kwargs: Any) -> None:
+        """`finalize(messages)` writes the reply instead of the model, after a reply with no tool calls
+        (stop="done") or at `max_steps` with `on_max_steps="final_call"`. By default its messages end where the
+        last model call's did (the tool results), so it can call a model on them. With
+        `finalize_sees_reply=True`, on stop="done" they also end with the reply the model just wrote, for a
+        hook that summarises the run. At `max_steps` there is no such reply. `AgentResult.messages` ends with
+        the finalize text either way."""
         if max_steps < 1:
             raise ValueError("max_steps must be at least 1")
         if on_max_steps not in ("final_call", "stop"):
             raise ValueError("on_max_steps must be 'final_call' or 'stop'")
+        if finalize_sees_reply and finalize is None:
+            raise ValueError("finalize_sees_reply needs a finalize hook")
         clash = {"tool_choice", "raise_on_truncation", "stream", "system", "user", "messages"} & set(call_kwargs)
         if clash:
             raise ValueError(f"the agent sets {sorted(clash)} itself")
@@ -122,7 +131,7 @@ class Agent:
         self.llm, self.tools, self.approvals, self.purpose = llm, tools, approvals, purpose
         self.max_steps, self.on_max_steps = max_steps, on_max_steps
         self.fallback_without_tools, self.max_result_chars = fallback_without_tools, max_result_chars
-        self.finalize, self.call_kwargs = finalize, call_kwargs
+        self.finalize, self.finalize_sees_reply, self.call_kwargs = finalize, finalize_sees_reply, call_kwargs
 
     # ----------------------------------------------------------------------------------------- public
     def run(self, messages: list, *, system: Any = None, ctx: Any = None, user: str | None = None) -> AgentResult:
@@ -175,7 +184,8 @@ class Agent:
             tool_calls = self.wire.tool_calls(r.response)
             if not tool_calls:
                 if self.finalize is not None:
-                    return (yield from self._finalize(msgs, steps, calls, "done"))
+                    reply = [self.wire.assistant_message(r.response)] if self.finalize_sees_reply else []
+                    return (yield from self._finalize(msgs, steps, calls, "done", reply))
                 msgs.append(self.wire.assistant_message(r.response))
                 if last_text:
                     yield last_text
@@ -226,8 +236,9 @@ class Agent:
         msgs.append({"role": "assistant", "content": text})
         return AgentResult(text, stop, steps, calls, msgs)
 
-    def _finalize(self, msgs: list, steps: int, calls: list[CallRecord], stop: Stop) -> Iterator[Any]:
-        out = self.finalize(list(msgs))  # type: ignore[misc]
+    def _finalize(self, msgs: list, steps: int, calls: list[CallRecord], stop: Stop,
+                  reply: list | None = None) -> Iterator[Any]:
+        out = self.finalize(list(msgs) + (reply or []))  # type: ignore[misc]
         if isinstance(out, str):
             text = out
             if text:

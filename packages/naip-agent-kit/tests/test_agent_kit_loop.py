@@ -264,6 +264,49 @@ def test_finalize_gets_the_messages_after_the_last_tool_round(shape):
     assert result.messages[-1] == {"role": "assistant", "content": "final from another route"}
 
 
+def test_finalize_sees_reply_gets_the_models_last_reply_on_done(shape):
+    seen = []
+
+    def finalize(messages):
+        seen.append(list(messages))
+        return "report"
+
+    llm = FakeLLM([Reply(calls=[Call("lookup", {"query": "a"})]), Reply("the model's answer")], backend=shape)
+    agent = Agent(llm, make_tools(), finalize=finalize, finalize_sees_reply=True)
+    result = agent.run(USER)
+    [msgs] = seen
+    assert msgs[:-1] == llm.requests[1]["messages"]
+    assert msgs[-1]["role"] == "assistant"
+    if shape == "anthropic":
+        assert [b.text for b in msgs[-1]["content"] if b.type == "text"] == ["the model's answer"]
+    else:
+        assert msgs[-1]["content"] == "the model's answer"
+    assert (result.text, result.stop) == ("report", "done")
+    assert result.messages[-2:] == [llm.requests[1]["messages"][-1], {"role": "assistant", "content": "report"}]
+    # stream() hands finalize the same messages, and yields only the finalize text
+    seen.clear()
+    llm = FakeLLM([Reply(calls=[Call("lookup", {"query": "a"})]), Reply("the model's answer")], backend=shape)
+    events = list(Agent(llm, make_tools(), finalize=finalize, finalize_sees_reply=True).stream(USER))
+    assert [e for e in events if isinstance(e, str)] == ["report"]
+    assert seen[0][-1]["role"] == "assistant"
+
+
+def test_finalize_sees_reply_at_max_steps_gets_the_tool_results(shape):
+    seen = []
+
+    def finalize(messages):
+        seen.append(list(messages))
+        return "report"
+
+    llm = FakeLLM([Reply("checking", [Call("lookup", {"query": "a"})])], backend=shape)
+    result = Agent(llm, make_tools(), max_steps=1, on_max_steps="final_call", finalize=finalize,
+                   finalize_sees_reply=True).run(USER)
+    assert (result.text, result.stop) == ("report", "max_steps")
+    [msgs] = seen
+    assert [c for _, c, _ in tool_results(shape, msgs)] == ["found a"]
+    assert msgs[-1]["role"] == ("user" if shape == "anthropic" else "tool")   # no reply after the tool round
+
+
 def test_finalize_iterator_streams_and_replaces_final_call(shape):
     llm = FakeLLM([Reply(calls=[Call("lookup", {"query": "a"})])], backend=shape)
     agent = Agent(llm, make_tools(), max_steps=1, on_max_steps="final_call",
@@ -281,6 +324,8 @@ def test_bad_configuration_raises():
         Agent(llm, make_tools(), on_max_steps="retry")
     with pytest.raises(ValueError, match="tool_choice"):
         Agent(llm, make_tools(), tool_choice={"type": "auto"})
+    with pytest.raises(ValueError, match="finalize_sees_reply"):
+        Agent(llm, make_tools(), finalize_sees_reply=True)
 
 
 # ------------------------------------------------------------------------------------------ streaming
