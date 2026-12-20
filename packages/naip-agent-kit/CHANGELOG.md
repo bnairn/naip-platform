@@ -1,7 +1,7 @@
 # naip-agent-kit changelog
 
-## Unreleased
-- `naip.agent_kit.__version__` is `"0.1.1"`, matching the package version. The 0.1.1 release still reported
+## 0.2.0 (2026-12-20)
+- `naip.agent_kit.__version__` matches the package version. The 0.1.1 release still reported
   `"0.1.0"` (#115).
 - New `Agent(..., finalize_sees_reply=True)`: when the model ends the run with a reply and no tool calls,
   `finalize` gets the messages with that reply appended, so a hook that summarises the run sees the answer
