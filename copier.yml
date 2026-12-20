@@ -72,7 +72,7 @@ agent:
 # Platform versions on PyPI (bump here when naip-platform releases). The app requires each one up to the
 # next breaking version: naip_obs "0.6.0" gives "naip-obs>=0.6.0,<0.7".
 naip_obs: {type: str, default: "0.7.0", when: false}
-naip_cost: {type: str, default: "0.3.1", when: false}
+naip_cost: {type: str, default: "0.3.2", when: false}
 naip_llm: {type: str, default: "0.4.0", when: false}
 naip_evals: {type: str, default: "0.1.1", when: false}
 naip_alerts: {type: str, default: "0.2.0", when: false}
