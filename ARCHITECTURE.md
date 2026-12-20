@@ -47,7 +47,7 @@ Every package:
 - is versioned on its own. The version is in `pyproject.toml` and repeated as `__version__` in the package's
   `__init__.py`; `tests/test_versions.py` fails if the two differ for any package.
 
-Versions on `main` (each has a tag and is on PyPI, NP-0017): naip-obs 0.7.0, naip-cost 0.3.1, naip-config
+Versions on `main` (each has a tag and is on PyPI, NP-0017): naip-obs 0.7.0, naip-cost 0.3.2, naip-config
 0.2.0, naip-llm 0.4.0, naip-alerts 0.2.0, naip-neo4j 0.1.1, naip-evals 0.1.1, naip-agent-kit 0.2.0,
 naip-embeddings 0.2.0 and naip-kg-schema 0.1.0. Each package publishes from its own `pypi-<package>` GitHub
 environment, which only allows deployments from `main` (NP-0017). A new package's environment has to exist,
