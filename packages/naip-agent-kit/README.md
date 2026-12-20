@@ -53,7 +53,10 @@ result = agent.run(messages, system=system)   # result.text, .stop, .steps, .cal
 - **`fallback_without_tools=True`** turns a `naip.llm.ModelUnavailable` into one call without tools.
   `BudgetExceeded`, `Refused`, `TruncatedResponse` and anything else are not covered.
 - **`finalize(messages)`** writes the reply (a string or an iterator of text) once the model stops calling
-  tools, for an app that writes its final reply on another route. It gets the messages after the last tool round.
+  tools, for an app that writes its final reply on another route. It gets the messages after the last tool round,
+  without the reply the model just wrote, so it can call a model on them. For a hook that summarises the run,
+  `finalize_sees_reply=True` also passes that reply (as the last message) when the run ends with `stop="done"`;
+  at `max_steps` the messages end with the tool results either way. `result.messages` ends with finalize's text.
 - **`**call_kwargs`** (`max_tokens`, `effort`, `model`, ...) go to every `llm.call` / `llm.stream`.
 - A call "without tools" leaves `tools` out on the OpenAI shape. On Anthropic it keeps the tool definitions and
   sends `tool_choice={"type": "none"}`, because a conversation holding tool blocks still declares its tools.
