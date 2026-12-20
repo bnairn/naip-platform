@@ -3,6 +3,11 @@
 ## Unreleased
 - `naip.agent_kit.__version__` is `"0.1.1"`, matching the package version. The 0.1.1 release still reported
   `"0.1.0"` (#115).
+- New `Agent(..., finalize_sees_reply=True)`: when the model ends the run with a reply and no tool calls,
+  `finalize` gets the messages with that reply appended, so a hook that summarises the run sees the answer
+  (#121). Until now it was dropped. The default (`False`) keeps 0.1.1's behaviour: the messages end with the last
+  tool results, for a hook that calls a model to write the reply. At `max_steps` there is no such reply. Setting it
+  without `finalize` raises `ValueError`.
 
 ## 0.1.1 (2026-12-17)
 - A call to a tool name the run didn't offer (unregistered, or hidden by `available`) now opens its `tool` span,
