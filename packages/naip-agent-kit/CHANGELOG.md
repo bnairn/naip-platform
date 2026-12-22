@@ -1,6 +1,6 @@
 # naip-agent-kit changelog
 
-## Unreleased
+## 0.3.0 (2026-12-22)
 - Anthropic code execution keeps one container across a run's steps (#131). Once a response names a
   `container`, every later `llm.call` / `llm.stream` in the run, the final call included, passes
   `container=<its id>`; before, step 2 onwards got a fresh sandbox without the files step 1 wrote. A

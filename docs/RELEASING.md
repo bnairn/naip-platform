@@ -85,7 +85,7 @@ before the tag was created (for example `naip-alerts-v0.1.0`).
 
 Versions that already have tags (`naip-obs-v0.7.0`, `naip-cost-v0.3.2`, `naip-llm-v0.4.0`,
 `naip-evals-v0.1.1`, `naip-alerts-v0.2.0`, `naip-config-v0.2.0`, `naip-neo4j-v0.1.1`, `naip-embeddings-v0.2.0`,
-`naip-agent-kit-v0.2.0`, and the older tags)
+`naip-agent-kit-v0.3.0`, and the older tags)
 are left alone. Re-running the workflow does not retag them.
 
 ## Downstream pin PRs

@@ -1,6 +1,6 @@
 [project]
 name = "naip-agent-kit"
-version = "0.2.0"
+version = "0.3.0"
 description = "One model-driven tool loop for Nairn AI Projects apps on naip-llm (Anthropic or OpenAI-compatible), a tool registry with argument validation, and an approval gate that fails closed"
 requires-python = ">=3.11"
 readme = "README.md"
