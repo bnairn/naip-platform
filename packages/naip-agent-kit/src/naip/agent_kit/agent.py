@@ -1,8 +1,8 @@
 """Agent: one model-driven tool loop over a naip-llm LLM, on the Anthropic or an OpenAI-compatible backend.
 
     agent = Agent(LLM.from_env(), tools, approvals=approvals, purpose="chat", max_steps=15)
-    result = agent.run(messages, system=system)            # AgentResult(text, stop, steps, calls, messages)
-    for event in agent.stream(messages):                   # ToolStarted | ToolFinished | str | Done
+    result = agent.run(messages, system=system)            # AgentResult(text, stop, steps, calls, messages, ...)
+    for event in agent.stream(messages):    # ServerToolFinished | ToolStarted | ToolFinished | str | Done
         ...
 
 Every step that offers tools goes through `llm.call` (naip-llm's OpenAI stream drops tool calls), in `run()`
@@ -13,6 +13,11 @@ Failures inside a step never reach the model as exception text: an unknown tool,
 raises become an error result naming the field or the exception type. A refusal or truncation ends the run with
 stop="refused" / "truncated". `naip.llm.ModelUnavailable` propagates unless `fallback_without_tools=True`;
 `BudgetExceeded` and anything else always propagate.
+
+Anthropic code execution: once a response names a `container`, every later call in the run (including a final
+call) passes `container=<its id>`, so the steps share one sandbox; `AgentResult.container_id` reports it. Each
+server tool result block in a response (`*_tool_result`) becomes a `ServerToolFinished` event, before that step's
+other events, with the block's type and whether it is an error object, never its content.
 """
 
 from __future__ import annotations
@@ -56,6 +61,7 @@ class AgentResult:
     steps: int                  # model calls made
     calls: list[CallRecord]
     messages: list              # the conversation including tool turns, in the backend's format
+    container_id: str | None = None   # the code-execution container the run used (Anthropic only)
 
 
 @dataclass(frozen=True)
@@ -71,11 +77,25 @@ class ToolFinished:
 
 
 @dataclass(frozen=True)
+class ServerToolFinished:
+    """A server tool (code execution, web search, web fetch, ...) returned a result block in a response. `ok` is
+    false when the block's content is an error object. The block's content never goes on the event."""
+    name: str           # e.g. "bash_code_execution", "web_search"
+    block_type: str     # e.g. "bash_code_execution_tool_result"
+    ok: bool
+
+
+@dataclass(frozen=True)
 class Done:
     result: AgentResult
 
 
-Event = ToolStarted | ToolFinished | str | Done
+Event = ToolStarted | ToolFinished | ServerToolFinished | str | Done
+
+
+@dataclass
+class _Run:
+    container_id: str | None = None
 
 
 class ToolCallFailed(Exception):
@@ -144,18 +164,45 @@ class Agent:
 
     def stream(self, messages: list, *, system: Any = None, ctx: Any = None,
                user: str | None = None) -> Iterator[Event]:
-        """Yields ToolStarted / ToolFinished for each call, then text deltas, then Done(result)."""
+        """Yields ServerToolFinished for each server tool result in a response, ToolStarted / ToolFinished for
+        each client tool call, then text deltas, then Done(result)."""
         yield from self._loop(messages, system, ctx, user, streaming=True)
 
     # ----------------------------------------------------------------------------------------- loop
     def _loop(self, messages: list, system: Any, ctx: Any, user: str | None, streaming: bool) -> Iterator[Event]:
         result: AgentResult | None = None
+        run = _Run(self._initial_container())
         with obs.step("agent", purpose=self.purpose) as span:
-            result = yield from self._steps(list(messages), system, ctx, user, streaming)
+            result = yield from self._steps(run, list(messages), system, ctx, user, streaming)
+            result.container_id = run.container_id
             span.set(steps=result.steps, tool_calls=len(result.calls), stop=result.stop)
         yield Done(result)
 
-    def _steps(self, msgs: list, system: Any, ctx: Any, user: str | None, streaming: bool) -> Iterator[Any]:
+    # ----------------------------------------------------------------------------------------- container
+    def _initial_container(self) -> str | None:
+        """The container id the caller passed in `container=` (a string, or an object with an `id`), if any."""
+        if self.wire is not AnthropicWire:
+            return None
+        given = self.call_kwargs.get("container")
+        cid = given.get("id") if isinstance(given, dict) else given
+        return cid if isinstance(cid, str) and cid else None
+
+    def _kwargs(self, run: _Run) -> dict:
+        """call_kwargs, with `container` set to the run's container once a response has named one. A caller's
+        container object (e.g. one listing skills) keeps its other fields."""
+        if run.container_id is None:
+            return self.call_kwargs
+        given = self.call_kwargs.get("container")
+        container = {**given, "id": run.container_id} if isinstance(given, dict) else run.container_id
+        return {**self.call_kwargs, "container": container}
+
+    def _note_container(self, run: _Run, response: Any) -> None:
+        cid = self.wire.container_id(response)
+        if cid:
+            run.container_id = cid
+
+    def _steps(self, run: _Run, msgs: list, system: Any, ctx: Any, user: str | None,
+               streaming: bool) -> Iterator[Any]:
         available = self.tools.available(ctx)          # each tool's available(ctx) is called once per run
         specs = self.tools._specs(self.wire.name, available)
         offered = {t.name for t in available}
@@ -165,13 +212,16 @@ class Agent:
         while steps < self.max_steps:
             steps += 1
             try:
-                r = self._call(msgs, system, user, offer)
+                r = self._call(run, msgs, system, user, offer)
             except Refused:
                 return AgentResult("", "refused", steps, calls, msgs)
             except ModelUnavailable:
                 if not self.fallback_without_tools:
                     raise
-                return (yield from self._final(msgs, system, user, specs, steps + 1, calls, "done", streaming))
+                return (yield from self._final(run, msgs, system, user, specs, steps + 1, calls, "done", streaming))
+            self._note_container(run, r.response)
+            for s in self.wire.server_results(r.response):
+                yield ServerToolFinished(s.name, s.block_type, s.ok)
             last_text = r.text or ""
             if r.stop_reason in self.wire.truncated:
                 # Tool calls in a cut-off response may be incomplete: none of them run.
@@ -202,20 +252,20 @@ class Agent:
         if self.on_max_steps == "final_call":
             if self.finalize is not None:
                 return (yield from self._finalize(msgs, steps, calls, "max_steps"))
-            return (yield from self._final(msgs, system, user, specs, steps + 1, calls, "max_steps", streaming))
+            return (yield from self._final(run, msgs, system, user, specs, steps + 1, calls, "max_steps", streaming))
         if last_text:
             yield last_text
         return AgentResult(last_text, "max_steps", steps, calls, msgs)
 
-    def _call(self, msgs: list, system: Any, user: str | None, tools_kw: dict) -> Any:
+    def _call(self, run: _Run, msgs: list, system: Any, user: str | None, tools_kw: dict) -> Any:
         return self.llm.call(self.purpose, msgs, system=system, user=user, raise_on_truncation=False,
-                             **tools_kw, **self.call_kwargs)
+                             **tools_kw, **self._kwargs(run))
 
-    def _final(self, msgs: list, system: Any, user: str | None, specs: list[dict], steps: int,
+    def _final(self, run: _Run, msgs: list, system: Any, user: str | None, specs: list[dict], steps: int,
                calls: list[CallRecord], stop: Stop, streaming: bool) -> Iterator[Any]:
         """One call that can't use tools: streamed through llm.stream in stream(), llm.call in run()."""
         kw = {"system": system, "user": user, "raise_on_truncation": False, **self.wire.without_tools(specs),
-              **self.call_kwargs}
+              **self._kwargs(run)}
         try:
             if streaming:
                 s = self.llm.stream(self.purpose, msgs, **kw)
@@ -224,9 +274,12 @@ class Agent:
                     parts.append(delta)
                     yield delta
                 text, stop_reason = "".join(parts), (s.result.stop_reason if s.result else None)
+                if s.result is not None:
+                    self._note_container(run, s.result.response)
             else:
                 r = self.llm.call(self.purpose, msgs, **kw)
                 text, stop_reason = r.text or "", r.stop_reason
+                self._note_container(run, r.response)
                 if text:
                     yield text
         except Refused:

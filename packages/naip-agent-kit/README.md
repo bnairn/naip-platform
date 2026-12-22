@@ -35,7 +35,7 @@ tools.add_provider_tool({"type": "web_search_20260209", "name": "web_search", "m
 
 approvals = Approvals(MyStore(), notify=post_approval_buttons, guarded={"slack.dm"})
 agent = Agent(LLM.from_env(), tools, approvals=approvals, purpose="chat model call", max_steps=15, effort="medium")
-result = agent.run(messages, system=system)   # result.text, .stop, .steps, .calls, .messages
+result = agent.run(messages, system=system)   # result.text, .stop, .steps, .calls, .messages, .container_id
 ```
 
 - **Backends.** `llm.backend.name == "anthropic"` uses the Messages format (tool_use / tool_result blocks); any
@@ -50,6 +50,11 @@ result = agent.run(messages, system=system)   # result.text, .stop, .steps, .cal
   `length`; no tool call from that response runs, and `text` holds what was written). Every call passes
   `raise_on_truncation=False`.
 - **`pause_turn`** (Anthropic server tools) is sent back unchanged and counts as a step.
+- **Code execution keeps one container per run** (Anthropic). Once a response names a `container`, every later
+  call in the run, the final call included, passes `container=<its id>`, so the steps share the sandbox and its
+  files. `result.container_id` reports it, for cleanup or a later call in the same container. A `container=`
+  you pass yourself is sent on the first call and kept; if it's an object (e.g. one listing skills), the run's id
+  is added to it. Each run starts without the previous run's container.
 - **`fallback_without_tools=True`** turns a `naip.llm.ModelUnavailable` into one call without tools.
   `BudgetExceeded`, `Refused`, `TruncatedResponse` and anything else are not covered.
 - **`finalize(messages)`** writes the reply (a string or an iterator of text) once the model stops calling
@@ -66,11 +71,18 @@ result = agent.run(messages, system=system)   # result.text, .stop, .steps, .cal
 ```python
 for event in agent.stream(messages, system=system):
     match event:
+        case ServerToolFinished(name, block_type, ok): ...   # e.g. "bash_code_execution", a server tool result
         case ToolStarted(name): ...
         case ToolFinished(name, ok, approval_id): ...
         case str() as delta: send(delta)
         case Done(result): ...
 ```
+
+`ServerToolFinished` comes once per server tool result block in a response (`bash_code_execution_tool_result`,
+`text_editor_code_execution_tool_result`, `web_search_tool_result`, `web_fetch_tool_result`, ...), in order and
+before that step's other events. `ok` is false when the block's content is an error object; a command that ran
+and exited non-zero is still `ok`. The event never carries the block's content; the blocks stay in
+`result.messages`. Client tools still get `ToolStarted` / `ToolFinished`.
 
 Steps that offer tools always go through `llm.call`: naip-llm's OpenAI stream drops tool-call deltas. So text
 streams in deltas only from `finalize`, `"final_call"` or `fallback_without_tools`; when the model ends on its
@@ -141,3 +153,15 @@ assert llm.requests[0]["tools"]          # every request the loop made
 
 `FakeLLM` is a real `LLM` over a scripted backend, so naip-llm's refusal and truncation rules apply. Put an
 exception in the script (`ModelUnavailable(...)`) to have that call raise it.
+
+On the Anthropic shape a reply can also carry server tool blocks and a container, to test a code-execution run
+offline:
+
+```python
+from naip.agent_kit.testing import ServerCall
+
+bash = ServerCall("bash_code_execution", "bash_code_execution_tool_result")      # ok=False for an error result
+llm = FakeLLM([Reply("Ran it.", [Call("save", {})], server=[bash], container="c1"), Reply("Done.")])
+result = Agent(llm, tools).run(messages)
+assert llm.requests[1]["extra"]["container"] == "c1" and result.container_id == "c1"
+```

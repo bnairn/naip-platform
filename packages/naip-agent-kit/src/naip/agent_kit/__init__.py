@@ -6,10 +6,19 @@ See naip.agent_kit.agent (the loop), naip.agent_kit.tools (the registry), naip.a
 and naip.agent_kit.testing (FakeLLM).
 """
 
-from naip.agent_kit.agent import Agent, AgentResult, CallRecord, Done, ToolCallFailed, ToolFinished, ToolStarted
+from naip.agent_kit.agent import (
+    Agent,
+    AgentResult,
+    CallRecord,
+    Done,
+    ServerToolFinished,
+    ToolCallFailed,
+    ToolFinished,
+    ToolStarted,
+)
 from naip.agent_kit.approvals import Approvals, ApprovalStore, Claim, MemoryStore, Pending
 from naip.agent_kit.tools import Tool, ToolRegistry
 
 __all__ = ["Agent", "AgentResult", "ApprovalStore", "Approvals", "CallRecord", "Claim", "Done", "MemoryStore",
-           "Pending", "Tool", "ToolCallFailed", "ToolFinished", "ToolRegistry", "ToolStarted"]
+           "Pending", "ServerToolFinished", "Tool", "ToolCallFailed", "ToolFinished", "ToolRegistry", "ToolStarted"]
 __version__ = "0.2.0"

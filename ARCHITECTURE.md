@@ -312,7 +312,9 @@ One model-driven tool loop, a tool registry and an approval gate (PRD `docs/prd/
 (a test scans the source).
 
 - `agent.py`: `Agent(llm, tools, ...)` with `run()` (returns `AgentResult`: `text`, `stop`, `steps`, `calls`,
-  `messages`) and `stream()` (yields `ToolStarted`, `ToolFinished`, text deltas, `Done`). Every step that offers
+  `messages`, `container_id`) and `stream()` (yields `ServerToolFinished` per server tool result block,
+  `ToolStarted`, `ToolFinished`, text deltas, `Done`). On Anthropic, once a response names a code-execution
+  `container`, every later call in the run passes `container=<its id>`. Every step that offers
   tools is an `llm.call(..., raise_on_truncation=False)`; text streams through `llm.stream` only from `finalize`
   or a call without tools (`on_max_steps="final_call"`, `fallback_without_tools`), because naip-llm's OpenAI
   stream drops tool-call deltas. `stop` is `done`, `max_steps`, `refused` (naip-llm raised `Refused`) or

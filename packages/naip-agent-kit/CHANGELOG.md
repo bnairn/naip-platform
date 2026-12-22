@@ -1,5 +1,18 @@
 # naip-agent-kit changelog
 
+## Unreleased
+- Anthropic code execution keeps one container across a run's steps (#131). Once a response names a
+  `container`, every later `llm.call` / `llm.stream` in the run, the final call included, passes
+  `container=<its id>`; before, step 2 onwards got a fresh sandbox without the files step 1 wrote. A
+  `container=` passed in `call_kwargs` is kept (an object keeps its other fields and gains the id). New
+  `AgentResult.container_id` (default `None`). The OpenAI wire is unchanged.
+- New `ServerToolFinished(name, block_type, ok)` event from `stream()`, one per server tool result block in a
+  response (`bash_code_execution_tool_result`, `text_editor_code_execution_tool_result`, `web_search_tool_result`,
+  `web_fetch_tool_result`, ...), in order and before that step's other events. `ok` is false when the content is
+  an error object. The content never goes on the event, a span or a log.
+- `FakeLLM`: `Reply(server=[ServerCall(...)], container="c1")` scripts server tool blocks and a container on the
+  Anthropic shape; on any other shape the script is refused with `ValueError`.
+
 ## 0.2.0 (2026-12-20)
 - `naip.agent_kit.__version__` matches the package version. The 0.1.1 release still reported
   `"0.1.0"` (#115).
