@@ -48,6 +48,25 @@ class ToolResult:
     is_error: bool
 
 
+@dataclass(frozen=True)
+class ServerResult:
+    name: str           # the server tool's name, from its `server_tool_use` block
+    block_type: str     # e.g. "bash_code_execution_tool_result"
+    ok: bool
+
+
+def _is_error_result(block: Any) -> bool:
+    """A server tool result whose content is an error object (`..._error` type or an `error_code`), not a
+    result. A command that ran and exited non-zero is still a result."""
+    if get(block, "is_error") is True:
+        return True
+    content = get(block, "content")
+    if content is None or isinstance(content, (list, tuple, str)):
+        return False
+    kind = get(content, "type")
+    return (isinstance(kind, str) and kind.endswith("error")) or get(content, "error_code") is not None
+
+
 class AnthropicWire:
     name = "anthropic"
     truncated = frozenset({"max_tokens"})
@@ -55,6 +74,26 @@ class AnthropicWire:
     @staticmethod
     def is_pause(stop_reason: str | None) -> bool:
         return stop_reason == "pause_turn"
+
+    @staticmethod
+    def container_id(response: Any) -> str | None:
+        """The code-execution container the response ran in, if any."""
+        cid = get(get(response, "container"), "id")
+        return str(cid) if cid else None
+
+    @staticmethod
+    def server_results(response: Any) -> list[ServerResult]:
+        """One entry per server tool result block (`*_tool_result`), in order. Reads types and ids only."""
+        blocks = get(response, "content") or []
+        names = {get(b, "id"): get(b, "name") for b in blocks if get(b, "type") in ("server_tool_use", "mcp_tool_use")}
+        out = []
+        for b in blocks:
+            kind = get(b, "type")
+            if not isinstance(kind, str) or not kind.endswith("_tool_result"):
+                continue
+            name = names.get(get(b, "tool_use_id")) or kind.removesuffix("_tool_result")
+            out.append(ServerResult(str(name), kind, not _is_error_result(b)))
+        return out
 
     @staticmethod
     def tool_calls(response: Any) -> list[ToolCall]:
@@ -90,6 +129,14 @@ class OpenAIWire:
     @staticmethod
     def is_pause(stop_reason: str | None) -> bool:
         return False
+
+    @staticmethod
+    def container_id(response: Any) -> str | None:
+        return None
+
+    @staticmethod
+    def server_results(response: Any) -> list[ServerResult]:
+        return []
 
     @staticmethod
     def _message(response: Any) -> Any:

@@ -5,6 +5,9 @@
     result = Agent(llm, tools).run([{"role": "user", "content": "..."}])
     llm.requests        # every request: {"method": "call" | "stream", "messages", "tools", "tool_choice", ...}
 
+On the Anthropic shape a reply can also carry server tool blocks and a container, for code-execution runs:
+`Reply("ran it", server=[ServerCall("bash_code_execution", "bash_code_execution_tool_result")], container="c1")`.
+
 `backend="anthropic"` gives Anthropic Messages-shaped responses; any other name (openai, openrouter, ollama) gives
 OpenAI chat-completions-shaped ones. Because it is a real `LLM`, naip-llm's own policy applies: a refusal raises
 `Refused`, and truncation raises unless the caller passes `raise_on_truncation=False`. An exception in the script
@@ -34,10 +37,24 @@ class Call:
 
 
 @dataclass(frozen=True)
+class ServerCall:
+    """A server tool the model ran inside the response (Anthropic only): a `server_tool_use` block followed by
+    its `<result_type>` block. With `ok=False` the result's content is an error object."""
+    name: str = "bash_code_execution"
+    result_type: str = "bash_code_execution_tool_result"
+    ok: bool = True
+    input: Any = field(default_factory=dict)
+    content: Any = None              # default: {"type": <name>_result} or {"type": <result_type>_error, ...}
+    id: str | None = None
+
+
+@dataclass(frozen=True)
 class Reply:
     text: str = ""
     calls: Sequence[Call] = ()
     stop_reason: str | None = None   # default: tool_use / end_turn (Anthropic), tool_calls / stop (OpenAI)
+    server: Sequence[ServerCall] = ()   # Anthropic only
+    container: str | None = None        # Anthropic only: the response's `container.id`
 
 
 _TRUNCATED = {"max_tokens", "length"}
@@ -46,6 +63,8 @@ _REFUSED = {"refusal", "content_filter"}
 
 class _ScriptedBackend:
     def __init__(self, script: Sequence[Reply | BaseException], name: str) -> None:
+        if name != "anthropic" and any(isinstance(r, Reply) and (r.server or r.container) for r in script):
+            raise ValueError("FakeLLM: server tools and containers exist only on the Anthropic backend")
         self.name = name
         self.script = list(script)
         self.requests: list[dict] = []
@@ -72,10 +91,20 @@ class _ScriptedBackend:
         if self.anthropic:
             reason = reply.stop_reason or ("tool_use" if reply.calls else "end_turn")
             content: list[Any] = [SimpleNamespace(type="text", text=reply.text)] if reply.text else []
+            for s in reply.server:
+                sid = s.id or f"srvtoolu_{next(self._ids)}"
+                result = s.content
+                if result is None:
+                    result = (SimpleNamespace(type=f"{s.name}_result") if s.ok
+                              else SimpleNamespace(type=f"{s.result_type}_error", error_code="unavailable"))
+                content += [SimpleNamespace(type="server_tool_use", id=sid, name=s.name, input=s.input),
+                            SimpleNamespace(type=s.result_type, tool_use_id=sid, content=result)]
             content += [SimpleNamespace(type="tool_use", id=i, name=c.name, input=c.arguments)
                         for i, c in zip(ids, reply.calls, strict=True)]
             usage = {"input_tokens": 10, "output_tokens": 5}
-            return SimpleNamespace(content=content, stop_reason=reason, model=model, usage=usage), reason
+            container = SimpleNamespace(id=reply.container, expires_at=None) if reply.container else None
+            return SimpleNamespace(content=content, stop_reason=reason, model=model, usage=usage,
+                                   container=container), reason
         reason = reply.stop_reason or ("tool_calls" if reply.calls else "stop")
         tool_calls = [SimpleNamespace(id=i, type="function", function=SimpleNamespace(
             name=c.name, arguments=c.arguments if isinstance(c.arguments, str) else json.dumps(c.arguments)))
