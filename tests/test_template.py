@@ -9,12 +9,14 @@ the versions `copier.yml` pins (test_copier_pins_are_released_versions).
 from __future__ import annotations
 
 import importlib
+import importlib.util
 import itertools
 import os
 import re
 import subprocess
 import sys
 import tomllib
+import types
 from pathlib import Path
 
 import jinja2
@@ -237,3 +239,187 @@ def test_skip_if_exists_lists_files_the_template_writes():
     assert skipped == ["ARCHITECTURE.md", "decisions/0001-template.md", ".env.op"]
     for path in skipped:
         assert (TEMPLATE / f"{path}.jinja").is_file(), path
+
+
+# --- Cloud Run deploys: who can get the deployer's token (naip-platform#144) ---
+
+DEPLOY_WORKFLOW = "bnairn/test-app/.github/workflows/deploy.yml@refs/heads/main"
+OUR_CLAUSE = ("assertion.repository_id == '42' && assertion.repository == 'bnairn/test-app' "
+              f"&& assertion.ref == 'refs/heads/main' && assertion.workflow_ref == '{DEPLOY_WORKFLOW}'")
+OTHER_CLAUSE = ("assertion.repository == 'bnairn/other' && assertion.ref == 'refs/heads/main' "
+                "&& assertion.workflow_ref == 'bnairn/other/.github/workflows/deploy.yml@refs/heads/main'")
+
+
+def _top_level_block(text: str, key: str) -> str:
+    """The lines under a top-level YAML key, up to the next top-level key."""
+    match = re.search(rf"^{key}:\n((?:[ \n].*\n?)*)", text, re.MULTILINE)
+    assert match, key
+    return match.group(1)
+
+
+def _jobs(workflow: str) -> dict[str, str]:
+    """Each job's lines, keyed by job name (two-space indented keys under `jobs:`)."""
+    jobs: dict[str, str] = {}
+    name = None
+    for line in _top_level_block(workflow, "jobs").splitlines():
+        if match := re.fullmatch(r"  ([A-Za-z0-9_-]+):\s*", line):
+            name = match.group(1)
+            jobs[name] = ""
+        elif name:
+            jobs[name] += line + "\n"
+    return jobs
+
+
+@pytest.mark.parametrize("kind", ["work", "personal"])
+def test_only_the_deploy_job_can_get_a_token(kind, tmp_path):
+    """No job that runs the repo's code (uv, ruff, pytest) holds id-token: write, and the workflow doesn't grant it."""
+    _render_app({**_answers(kind, "test_app"), "deploy": "cloudrun"}, tmp_path)
+    workflow = (tmp_path / ".github/workflows/deploy.yml").read_text(encoding="utf-8")
+    assert "{%" not in workflow and "{{ vars.WIF_PROVIDER }}" in workflow
+    assert "id-token" not in _top_level_block(workflow, "permissions")
+    jobs = _jobs(workflow)
+    assert set(jobs) == {"test", "deploy"}
+    assert "pytest" in jobs["test"] and "id-token" not in jobs["test"]
+    assert re.search(r"^    permissions:\n      contents: read\n(?!      id-token)", jobs["test"], re.MULTILINE)
+    assert "needs: test" in jobs["deploy"] and "id-token: write" in jobs["deploy"]
+    for name, body in jobs.items():
+        if "id-token" in body:
+            assert not re.search(r"\b(pytest|uv|ruff|python3?|pip)\b", body), name
+    # The token is minted only after the tests pass.
+    assert jobs["deploy"].index("needs: test") < jobs["deploy"].index("google-github-actions/auth@")
+
+
+def test_setup_sh_condition_admits_only_the_deploy_workflow_on_main(tmp_path):
+    _render_app(_answers("work", "test_app"), tmp_path)
+    setup = (tmp_path / "infra/setup.sh").read_text(encoding="utf-8")
+    assert "DEPLOY_WORKFLOW=\"${REPO}/.github/workflows/deploy.yml@refs/heads/main\"" in setup
+    assert "assertion.workflow_ref == '${DEPLOY_WORKFLOW}'" in setup
+    assert "assertion.repository_id == '${REPO_ID}'" in setup
+    # Every condition setup.sh sets is CONDITION, or CONDITION merged into an existing provider's.
+    assert re.findall(r'--attribute-condition "([^"]*)"', setup) == ["$merged", "$CONDITION"]
+    assert (tmp_path / "infra/wif_condition.py").is_file()
+
+
+def _wif_condition() -> types.ModuleType:
+    """infra/wif_condition.py, loaded without writing a __pycache__ into the template (copier would copy it)."""
+    path = TEMPLATE / "{% if deploy == 'cloudrun' %}infra{% endif %}" / "wif_condition.py"
+    spec = importlib.util.spec_from_file_location("template_wif_condition", path)
+    module = importlib.util.module_from_spec(spec)
+    saved, sys.dont_write_bytecode = sys.dont_write_bytecode, True
+    try:
+        spec.loader.exec_module(module)
+    finally:
+        sys.dont_write_bytecode = saved
+    return module
+
+
+def test_wif_condition_merge_keeps_other_repos_and_replaces_ours():
+    wif = _wif_condition()
+    repo = "bnairn/test-app"
+    old_ours = "assertion.repository=='bnairn/test-app' && assertion.ref=='refs/heads/main'"
+    assert wif.merge(repo, OUR_CLAUSE, "") == (OUR_CLAUSE, [])
+    assert wif.merge(repo, OUR_CLAUSE, old_ours) == (OUR_CLAUSE, [])
+    assert wif.merge(repo, OUR_CLAUSE, OUR_CLAUSE) == (OUR_CLAUSE, [])
+    third = "assertion.repository == \"bnairn/third\" && assertion.ref == 'refs/heads/main'"
+    for current in (f"({OTHER_CLAUSE}) || ({old_ours}) || ({third})", f"{old_ours} || {OTHER_CLAUSE} || {third}",
+                    f"(({OTHER_CLAUSE})) || {third}"):
+        merged, kept = wif.merge(repo, OUR_CLAUSE, current)
+        assert kept == [OTHER_CLAUSE, third]
+        assert merged == f"({OUR_CLAUSE}) || ({OTHER_CLAUSE}) || ({third})"
+        # A rerun on the merged condition changes nothing.
+        assert wif.merge(repo, OUR_CLAUSE, merged)[0] == merged
+    # `||` inside a string literal doesn't split a clause.
+    odd = "assertion.repository == 'bnairn/other' && assertion.ref == 'a || b'"
+    assert wif.merge(repo, OUR_CLAUSE, odd) == (f"({OUR_CLAUSE}) || ({odd})", [odd])
+
+
+@pytest.mark.parametrize("current", [
+    "assertion.repository_owner == 'bnairn'",                                       # pins no repo
+    "assertion.repository == 'bnairn/a' || assertion.repository == 'bnairn/b' || x",  # a bare `x` clause
+    "(assertion.repository == 'bnairn/a' || assertion.repository == 'bnairn/test-app') && true",
+    "assertion.repository == 'bnairn/a' && assertion.repository == 'bnairn/b'",      # two pins in one clause
+    "assertion.repository == 'bnairn/a' && assertion.workflow_ref.startsWith('bnairn/test-app/')",
+    "assertion.repository == 'bnairn/a' && x ? true : true",                         # `? :` binds loosest
+    "(assertion.repository == 'bnairn/a'",
+    "assertion.repository == 'bnairn/a' || ",
+    "assertion.repository == 'bnairn/a",
+])
+def test_wif_condition_refuses_what_it_cant_attribute(current):
+    wif = _wif_condition()
+    with pytest.raises(wif.ConditionError):
+        wif.merge("bnairn/test-app", OUR_CLAUSE, current)
+    assert wif.main(["wif_condition.py", "bnairn/test-app", OUR_CLAUSE, current]) == 1
+
+
+FAKE_GCLOUD = """#!/usr/bin/env bash
+printf '%s\\n' "$*" >> "$FAKE_LOG"
+case "$*" in
+  *"projects describe"*) echo 123 ;;
+  *"providers describe"*attributeCondition*) printf '%s\\n' "$FAKE_CONDITION" ;;
+  *"providers describe"*) [ -n "$FAKE_PROVIDER_EXISTS" ] || exit 1 ;;
+esac
+"""
+FAKE_GH = """#!/usr/bin/env bash
+printf 'gh %s\\n' "$*" >> "$FAKE_LOG"
+case "$*" in
+  "api repos/bnairn/test-app --jq .id") echo 42 ;;
+esac
+"""
+FAKE_GIT = "#!/usr/bin/env bash\necho abc1234\n"
+
+
+def _run_setup(tmp_path: Path, condition: str | None) -> tuple[subprocess.CompletedProcess, list[str]]:
+    """Run the rendered infra/setup.sh with fake gcloud, gh and git; return the run and the commands it called."""
+    app = tmp_path / "app"
+    _render_app(_answers("work", "test_app"), app)
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    for name, body in (("gcloud", FAKE_GCLOUD), ("gh", FAKE_GH), ("git", FAKE_GIT)):
+        (bin_dir / name).write_text(body, encoding="utf-8")
+        (bin_dir / name).chmod(0o755)
+    log = tmp_path / "calls.log"
+    env = {"PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}", "FAKE_LOG": str(log),
+           "FAKE_PROVIDER_EXISTS": "" if condition is None else "1", "FAKE_CONDITION": condition or ""}
+    proc = subprocess.run(["bash", "infra/setup.sh"], check=False, cwd=app, env=env, capture_output=True, text=True,
+                          timeout=60)
+    return proc, log.read_text(encoding="utf-8").splitlines() if log.exists() else []
+
+
+def _calls(calls: list[str], verb: str) -> list[str]:
+    return [c for c in calls if f"workload-identity-pools providers {verb}" in c]
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="runs bash")
+def test_setup_sh_creates_a_new_provider_with_the_condition(tmp_path):
+    proc, calls = _run_setup(tmp_path, None)
+    assert proc.returncode == 0, proc.stderr
+    (create,) = _calls(calls, "create-oidc")
+    assert create.endswith(f"--attribute-condition {OUR_CLAUSE}")
+    assert not _calls(calls, "update-oidc")
+    assert any("gh variable set WIF_PROVIDER" in c for c in calls)
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="runs bash")
+def test_setup_sh_updates_only_its_own_clause_of_an_existing_provider(tmp_path):
+    old = f"({OTHER_CLAUSE}) || (assertion.repository=='bnairn/test-app' && assertion.ref=='refs/heads/main')"
+    proc, calls = _run_setup(tmp_path, old)
+    assert proc.returncode == 0, proc.stderr
+    (update,) = _calls(calls, "update-oidc")
+    assert update.endswith(f"--attribute-condition ({OUR_CLAUSE}) || ({OTHER_CLAUSE})")
+    assert not _calls(calls, "create-oidc")
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="runs bash")
+def test_setup_sh_leaves_a_current_condition_alone(tmp_path):
+    proc, calls = _run_setup(tmp_path, f"({OUR_CLAUSE}) || ({OTHER_CLAUSE})")
+    assert proc.returncode == 0, proc.stderr
+    assert not _calls(calls, "update-oidc") and not _calls(calls, "create-oidc")
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="runs bash")
+def test_setup_sh_stops_on_a_clause_it_cant_attribute(tmp_path):
+    proc, calls = _run_setup(tmp_path, f"({OTHER_CLAUSE}) || assertion.repository_owner == 'bnairn'")
+    assert proc.returncode != 0
+    assert "can't tell whose this clause is" in proc.stderr
+    assert not _calls(calls, "update-oidc") and not _calls(calls, "create-oidc")
+    assert not any("workloadIdentityUser" in c for c in calls)

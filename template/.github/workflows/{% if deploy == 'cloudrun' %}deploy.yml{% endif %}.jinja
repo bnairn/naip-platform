@@ -1,6 +1,11 @@
 # Deploy on every merge to main, after the tests pass. Keyless: GitHub's OIDC token is exchanged through
 # Workload Identity Federation for the {{ app_slug }}-deployer service account, which can only push this app's
 # image and roll out this app's service and jobs. One-time setup: infra/setup.sh (sets the repo variables).
+#
+# The test job runs the repo's code (its tests and dependencies) and can only read the repo. The deploy job runs
+# after it passes and is the only job that can mint an OIDC token. The provider admits only this workflow's runs
+# on main (infra/setup.sh). The deploy job runs no repo code on the runner: docker build runs inside the build
+# container, and the Dockerfile copies named paths only, so the credentials file auth writes never reaches the image.
 name: deploy
 on:
   push:
@@ -8,7 +13,6 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
-  id-token: write
 concurrency:
   group: deploy
   cancel-in-progress: false
@@ -18,13 +22,28 @@ env:
   IMAGE_REPO: {{ region }}-docker.pkg.dev/{{ gcp_project }}/{{ app_slug }}/app
   JOBS: {{ app_slug }}-daily
 jobs:
-  test-and-deploy:
+  test:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+        with:
+          persist-credentials: false
       - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86  # v5
       - name: Test
         run: uv sync --locked && uv run --locked ruff check . && uv run --locked pytest -q
+
+  deploy:
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+        with:
+          persist-credentials: false
 {% raw %}
       - name: Authenticate to Google Cloud (keyless)
         uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed  # v2
