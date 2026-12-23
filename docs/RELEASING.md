@@ -99,6 +99,7 @@ are left alone. Re-running the workflow does not retag them.
 | `bnairn/chief-of-staff` | `pyproject.toml` |
 | `bnairn/n886b-digital-twin` | `pyproject.toml` |
 | `bnairn/swon` | `pyproject.toml` |
+| `bnairn/naip-invest` | `pyproject.toml` |
 
 For each consumer that pins a package from this release, the workflow clones the repo, updates the pin,
 runs `uv lock` in the directory that holds that `pyproject.toml`, and opens or updates a pull request
@@ -177,7 +178,7 @@ created; leave it unset.
 6. **Generate a private key** and download the `.pem`. Do not commit it, and do not paste it into a
    pull request or a chat.
 7. **Install App** on the `bnairn` account. Repository access: **Only select repositories**, then
-   `companion`, `workgraph`, `chief-of-staff`, `n886b-digital-twin`, and `swon`.
+   `companion`, `workgraph`, `chief-of-staff`, `n886b-digital-twin`, `swon`, and `naip-invest`.
    `naip-platform` stays off the installation: tags and GitHub Releases use `GITHUB_TOKEN`.
    `naip-control` stays off it too: it is not in `releases/consumers.json`, so pin propagation never
    clones it. The token's repository list is that manifest, in the same order, and the action looks up

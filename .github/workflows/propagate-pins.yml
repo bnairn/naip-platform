@@ -125,6 +125,7 @@ jobs:
             bnairn/chief-of-staff
             bnairn/n886b-digital-twin
             bnairn/swon
+            bnairn/naip-invest
           permission-contents: write
           permission-pull-requests: write
       - name: Propagate pins
