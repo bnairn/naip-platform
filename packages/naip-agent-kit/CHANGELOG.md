@@ -1,6 +1,6 @@
 # naip-agent-kit changelog
 
-## Unreleased
+## 0.4.0 (2026-12-23)
 - New `naip.agent_kit.mcp` (#135), standard library only: `MCPClient(url, headers=, timeout=, name=, post=)`
   talks to an MCP server over Streamable HTTP (protocol `2025-06-18`). It opens one session for all threads,
   sends `Mcp-Session-Id` and `MCP-Protocol-Version` on later calls, reads a JSON or SSE body, and reopens an
