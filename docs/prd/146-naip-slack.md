@@ -65,6 +65,21 @@ Its value is that both apps take clicks through one tested check.
      thread, as A does today). Tests pass a runner that runs the work inline.
    - `handle()` logs a warning when the request path itself took more than 2.5 s (counting `before_ack`). It can't
      stop a slow hook. Keeping it short is the app's job.
+   - **The request path doesn't block the server's event loop.** `handle()` and `dispatch()` are synchronous.
+     `interactive_endpoint` reads the body on the loop and then runs `dispatch` off it
+     (`await starlette.concurrency.run_in_threadpool(interactions.dispatch, headers, body)`), so a slow
+     `before_ack` or Slack call stalls only that request, never the app's other requests on the instance.
+   - **Slack calls on the request path have their own timeout.** `SlackApi.call` takes a `timeout`. The package's
+     only request-path call is `views.open` (Goal 4), made with `request_timeout_s` (default 2.0 s; the
+     constructor raises `ValueError` outside `0 < request_timeout_s <= 2.5`). Calls after the ack (`chat.update`)
+     use the `WebApi`'s own timeout (default 10 s). A request-path call that times out or fails answers 200, runs
+     nothing, and logs the action id and the exception type.
+   - **Every after-ack callable is guarded.** The package wraps the `after` work before it reaches `run_after`
+     (so custom runners get the wrapped one too): `after_ack`, `run`, `on_decide`, an app's `outcome_text` and the
+     `chat.update` call. An exception there is caught and logged as the action id and the exception type only, never
+     `str(exc)` or a traceback. Nothing escapes to `threading.excepthook`, which would print the whole traceback to
+     stderr. App code on the request path (`before_ack`, `respond`) is guarded the same way and gives 500, so
+     nothing reaches the framework's error handler either.
    - **What the host must provide:** work after the ack needs CPU after the response is sent. On Cloud Run that
      means `--no-cpu-throttling` (CPU always allocated). The package can't check the host: each app's deploy sets
      the flag, and each app's migration step names that deploy check (see "Safety claims").
@@ -85,13 +100,18 @@ Its value is that both apps take clicks through one tested check.
    - `typed_confirm(interactions, action_id, phrase=..., title=..., run=...)` makes a button open a modal
      (`views.open` with the click's `trigger_id`, on the request path, because a `trigger_id` lasts 3 s).
      The modal asks Bryan to type `phrase`.
+   - `views.open` is made with `request_timeout_s` (Goal 2), so a slow Slack API can't hold the reply past 3 s.
    - On `view_submission`, the same signature and user checks run first. Then the stripped input is compared with
      `phrase`, case-sensitive. A mismatch answers `response_action: errors`, and the modal stays open with nothing
      run. A match answers `response_action: clear` and runs `run(interaction)` after the ack.
    - The phrase and the operation come from the registration in code. The modal's `private_metadata` carries
      only the button's `value` (an id) and the message to update, and never selects the phrase or the operation.
    - `approval_blocks(..., typed_confirm="APPROVE")` puts the Approve button behind the same modal. Reject never
-     needs it.
+     needs it. On that path the decider rule of Goal 3 holds unchanged: after a correct submission, and after the
+     ack, the package calls `on_decide(approval_id, submitting_user_id)` and only then `approvals.decide(approval_id,
+     "approve", run=run)`. If `on_decide` raises, `decide()` isn't called, the record stays `pending`, and the
+     message says the decision wasn't recorded. The approval id comes from the modal's `private_metadata`. The
+     typed text is read only for the phrase comparison, and nothing else from the submission is read.
 5. **A signature check for other Slack routes.** `verify_request(signing_secret, headers, body, now=None)` is the
    same check as Goal 1, public, so an app's events route can use it without the interactive dispatch.
 6. **Content-free by default.** Logs carry the action id, the outcome and counts. They never carry the payload,
@@ -142,7 +162,13 @@ class Reply:
     after: Callable[[], None] | None = None   # the after-ack work, for the runner
 
 class SlackApi(Protocol):
-    def call(self, method: str, payload: dict) -> dict: ...   # raises SlackApiError(method, error_code)
+    def call(self, method: str, payload: dict, *, timeout: float | None = None) -> dict: ...
+        # raises SlackApiError(method, error_code); timeout=None means the client's default
+
+class SlackApiError(Exception): ...
+    # str() is "<method>: <error_code>" and nothing else. error_code is Slack's short `error` code when it
+    # matches [a-z0-9_]{1,64}, "http_<status>" for an HTTP error, "timeout", or "unknown". No response body, and
+    # WebApi raises it `from None`, so no chained exception carries one either.
 
 class WebApi(SlackApi):
     def __init__(self, token: str, *, timeout: float = 10.0): ...   # urllib, JSON; repr hides the token
@@ -155,6 +181,7 @@ class SlackInteractions:
                  api: SlackApi, team_id: str | None = None,
                  run_after: Callable[[Callable[[], None]], None] = start_daemon_thread,
                  max_age_s: int = 300, max_body_bytes: int = 1_000_000,
+                 request_timeout_s: float = 2.0,                   # Slack calls before the ack (views.open)
                  clock: Callable[[], float] = time.time): ...      # blank signing_secret raises ValueError
     def on_action(self, action_id: str, *, before_ack: Callable[[Interaction], None] | None = None,
                   after_ack: Callable[[Interaction], None] | None = None,
@@ -163,7 +190,7 @@ class SlackInteractions:
     def handle(self, headers: Mapping[str, str], body: bytes) -> Reply: ...
         # runs the checks, then before_ack; returns the Reply with `after` set (not yet started)
     def dispatch(self, headers: Mapping[str, str], body: bytes) -> Reply: ...
-        # handle() and then run_after(reply.after): what the adapters call
+        # handle() and then run_after(reply.after): what the adapters call, off the event loop
 
 def typed_confirm(interactions: SlackInteractions, action_id: str, *, phrase: str, title: str,
                   prompt: str, run: Callable[[Interaction], None]) -> None: ...
@@ -171,6 +198,7 @@ def confirm_button(action_id: str, value: str, text: str) -> dict: ...   # a but
 
 # naip.slack.starlette (extra [starlette]; FastAPI apps use it too)
 def interactive_endpoint(interactions: SlackInteractions) -> Callable[[Request], Awaitable[Response]]: ...
+    # awaits the body, then run_in_threadpool(interactions.dispatch, ...)
 
 # naip.slack.approvals (imports naip.agent_kit.approvals)
 def approval_blocks(pending: Pending, *, approve_text: str = "Approve", reject_text: str = "Reject",
@@ -183,7 +211,7 @@ def bind_approvals(interactions: SlackInteractions, approvals: Approvals, *, run
 # naip.slack.testing
 def signed_request(payload: dict, *, secret: str = "test-secret", timestamp: float | None = None,
                    retry: int | None = None) -> tuple[dict[str, str], bytes]: ...
-class FakeSlackApi(SlackApi): ...   # records calls; scripted errors
+class FakeSlackApi(SlackApi): ...   # records calls and the timeout each got; scripted errors and hangs
 ```
 
 Usage (app B's shape: FastAPI, an `Approvals` over its own store, a stop action):
@@ -198,7 +226,7 @@ slack = SlackInteractions(signing_secret=s.slack_signing_secret.get_secret_value
                           allowed_users={s.bryan_slack_user_id},
                           api=WebApi(s.slack_bot_token.get_secret_value()))
 
-approvals = Approvals(store, notify=lambda p: post_dm(blocks=approval_blocks(p, confirm="This places the order.")),
+approvals = Approvals(store, notify=lambda p: post_dm(blocks=approval_blocks(p, confirm="This runs the action.")),
                       guarded={"high_impact.action"}, ttl_s=1800)
 bind_approvals(slack, approvals, run=lambda p: do_action(p.payload),
                on_decide=store.save_decider)                   # decider on record before decide()
@@ -270,6 +298,27 @@ All tests offline, with `signed_request`, `FakeSlackApi`, naip-agent-kit's `Memo
       submission whose `private_metadata` names another operation or phrase still uses the registered one. A
       submission from a user who isn't allowed runs nothing. With `typed_confirm=` on `approval_blocks`,
       Approve opens the modal and `decide()` runs only after a correct submission.
+- [ ] Typed confirm on Approve, the decider: after a correct submission, `on_decide(approval_id,
+      submitting_user_id)` is called before `decide(..., "approve", run=...)` (call order recorded). If `on_decide`
+      raises, `decide()` isn't called, the record stays `pending`, and the message says the decision wasn't
+      recorded. The approval id is the one from `private_metadata`: a submission whose `view_state` carries
+      another id in another field still decides the `private_metadata` one, and a wrong phrase calls neither.
+- [ ] The 3-second budget: `views.open` on the request path is called with `timeout=2.0` by default (recorded by
+      `FakeSlackApi`), and `request_timeout_s` of 0 or 3 raises `ValueError`. A `FakeSlackApi` whose `views.open`
+      hangs until its timeout passes gives a 200 reply within `request_timeout_s` plus 0.5 s (with
+      `request_timeout_s=0.2`), runs nothing, and logs the type only. `WebApi` passes the timeout to `urlopen`
+      (tested against a local socket that accepts and never answers, so the call raises `SlackApiError(...,
+      "timeout")` after about 0.2 s). `chat.update` after the ack is called without the request timeout.
+- [ ] The event loop isn't blocked: through `httpx.AsyncClient` with `ASGITransport`, a request whose
+      `before_ack` waits on a `threading.Event` is in flight while a second request to another route on the same
+      app completes. Then the event is set and the first request returns 200.
+- [ ] After-ack exceptions: with the default `start_daemon_thread` runner (the test joins the thread it
+      returns), an `after_ack`, an `on_decide`, an `outcome_text`, a `run` and a `chat.update` (scripted
+      `SlackApiError`) each raising with a sentinel in the message leave the sentinel out of stderr (`capfd`) and
+      every log record. `threading.excepthook` is never called (patched to record), and the log line has the
+      action id and the exception type. A `before_ack` raising with the sentinel gives 500 with the same
+      result. `str(SlackApiError("chat.update", ...))` built from a Slack error body with the sentinel in it holds
+      only the method and a code.
 - [ ] Logs: a full run of every path above, with a sentinel string in the payload, the description, the typed
       input and the user, channel and team ids, leaves the sentinel out of every captured log record, also with
       `NAIP_CAPTURE_PAYLOADS=1`. `repr(WebApi("xoxb-fake"))` doesn't contain the token.
@@ -325,9 +374,10 @@ Each app step is one PR in that app's repo, filed there with the app-specific de
 | An action runs at most once, and an expired request never runs | `ApprovalStore.claim()` is atomic, and `decide()` returns `already_handled` or `expired` (`approvals.py:59-62`, `158-168`). Each app's store must keep that contract, as the kit requires today. | Nothing new. The package shows the kit's status in the message. |
 | Only the allowed user can act, and nothing is recorded for anyone else | App A's own check. Nothing shared. | `SlackInteractions.handle()` checks the user before any handler, hook, store call or Slack call, and fails closed on an empty or failing `allowed_users`. The user id is trusted only because the body passed the signature check. |
 | No request runs without a valid signature | App A's own check. Nothing shared. | `verify_request` before parsing. A blank secret raises at construction. Tests for each failure. |
-| The decider is on record before the action runs | Nothing in the kit: `Pending.user` is the requester (`approvals.py:43`), and `claim()` takes no user. | `bind_approvals` calls `on_decide` before `decide()`. If it raises, `decide()` doesn't run. The app's store does the write (B's PRD specifies it). |
+| The decider is on record before the action runs | Nothing in the kit: `Pending.user` is the requester (`approvals.py:43`), and `claim()` takes no user. | `bind_approvals` calls `on_decide` before `decide()`, on a plain click and after a typed-confirm submission alike. If it raises, `decide()` doesn't run. The app's store does the write (B's PRD specifies it). Tests on order for both paths. |
 | A stop writes its flag before Slack gets its ack | Nothing shared. | `before_ack` runs synchronously in `handle()`. A failure gives 500 and skips the after-ack work. Test on order. |
 | Work after the ack isn't throttled | **Not enforced by this package**, and it can't be. It's host configuration. App A's deploy already sets `--no-cpu-throttling`. App B's PRD requires it, with a deploy-log check. | The README and Goal 2 state the requirement. Each app's migration issue names its deploy check. |
 | The route stays within Slack's 3 seconds on a cold start | naip-llm imports `anthropic` lazily (`backends.py:55`). | `import naip.slack` loads no kit, SDK or framework, and `naip.slack.approvals` loads no SDK (import test). Slow request paths are logged. |
-| No content in logs | The kit logs action names and exception types only (`approvals.py:180`, `192`). | The log test with a sentinel in every content field, also with `NAIP_CAPTURE_PAYLOADS` on. |
+| The route answers within Slack's 3 seconds on every request | Nothing shared. | The adapter runs `dispatch` in a thread pool, so one request can't stall the event loop. The one Slack call on the request path (`views.open`) has a 2 s timeout, separate from the 10 s after the ack. Tests: a hanging `views.open` still gets a reply in time, and a blocked request doesn't stop another. A slow `before_ack` is the app's to keep short (logged over 2.5 s). |
+| No content in logs | The kit logs action names and exception types only (`approvals.py:180`, `192`). | The log test with a sentinel in every content field, also with `NAIP_CAPTURE_PAYLOADS` on. Every after-ack and request-path callable is wrapped and logs only the action id and exception type, so nothing reaches `threading.excepthook` or the framework's error handler. `SlackApiError` holds only the method and a code. Tested with the default thread runner and stderr captured. |
 | Typed confirmation can't be bypassed from the modal | Nothing shared. | Phrase and operation come from code, and `private_metadata` carries only an id. The signature and user checks run on `view_submission` as well. Tests cover all of it. |
