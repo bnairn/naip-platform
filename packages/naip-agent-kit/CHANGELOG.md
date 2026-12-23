@@ -6,7 +6,9 @@
   sends `Mcp-Session-Id` and `MCP-Protocol-Version` on later calls, reads a JSON or SSE body, and reopens an
   expired session once on HTTP 404. `list_tools()` returns the server's tool dicts. `call_tool(name, args)`
   returns `MCPResult(text, structured, is_error)`. `MCPError` (with a `kind`) never carries the headers or the
-  token. `post=` replaces the network in tests.
+  token. `post=` replaces the network in tests. Redirects aren't followed (a 3xx raises
+  `MCPError("http_<status>")`, so the token never goes to another host), and a body over `MAX_BODY_BYTES`
+  (8 MiB) raises `bad_response`.
 - New `add_mcp_tools(registry, client, allow={server name: app description}, prefix=, available=,
   max_result_chars=20_000, pin=, action=, describe=)` registers only the allowlisted tools, with the app's
   descriptions. `parameters` are rebuilt from structural keys only (`type`, `properties`, `required`,

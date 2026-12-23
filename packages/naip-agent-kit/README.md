@@ -125,6 +125,9 @@ client.call_tool("search", {"query": "q3"})   # MCPResult(text, structured, is_e
   session once on HTTP 404. `MCPError.kind` is a fixed label (`unauthorized`, `http_500`, `rpc_error`,
   `network`, `bad_response`, `session_expired`). Messages never hold the headers, the token or the URL. Pass
   `post=` to replace the network in tests.
+- **Redirects aren't followed.** urllib would turn the POST into a GET to the new host with your `Authorization`
+  header, so a 3xx raises `MCPError("http_<status>")` instead. A response body over `MAX_BODY_BYTES` (8 MiB)
+  raises `bad_response` before it's read in full.
 - **Only `allow`ed tools are registered, with your description.** There is no "register everything" mode.
 - **No server text reaches the tool list.** `parameters` keep only `type`, `properties` (names and their
   schemas), `required`, `items`, `enum`, `minimum`/`maximum` and `additionalProperties: false`. Every other key

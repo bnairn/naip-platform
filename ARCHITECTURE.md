@@ -336,7 +336,8 @@ One model-driven tool loop, a tool registry and an approval gate (PRD `docs/prd/
   `ApprovalStore` (protocol: `create`, `claim`, `finish`), `Pending`, `Claim`, `MemoryStore`. A guarded tool
   never runs in the loop, and with no gate it refuses. A record a crash leaves in `processing` stays there.
 - `mcp.py` (unreleased): `MCPClient`, a standard-library Streamable HTTP MCP client (protocol `2025-06-18`; one
-  session shared by all threads, reopened once on HTTP 404; JSON or SSE bodies; `post=` replaces the network), and
+  session shared by all threads, reopened once on HTTP 404; JSON or SSE bodies; redirects not followed, so the
+  token stays on the configured host; `post=` replaces the network), and
   `add_mcp_tools(registry, client, allow=...)`, which registers only the allowlisted server tools, each with the
   app's description and with `parameters` rebuilt from structural schema keys, so no server-written text reaches
   the tool list. Tools with a non-identifier property name, a free-text `enum` value, a mismatched `pin`

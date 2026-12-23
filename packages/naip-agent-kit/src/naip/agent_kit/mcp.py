@@ -60,13 +60,30 @@ class MCPResult:
 
 # ---------------------------------------------------------------------------------------------- client
 
+MAX_BODY_BYTES = 8 * 1024 * 1024    # a response body over this raises `bad_response` before it's all in memory
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """Refuse redirects: urllib would turn the POST into a GET to the new URL and copy `Authorization` with it."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+_OPENER = urllib.request.build_opener(_NoRedirect)
+
+
 def _urllib_post(url: str, body: bytes, headers: dict, timeout: float) -> tuple[int, Mapping[str, str], bytes]:
     req = urllib.request.Request(url, data=body, headers=headers, method="POST")
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
-            return resp.status, {k.lower(): v for k, v in resp.headers.items()}, resp.read()
-    except urllib.error.HTTPError as e:
-        return e.code, {k.lower(): v for k, v in (e.headers or {}).items()}, e.read() if e.fp else b""
+        with _OPENER.open(req, timeout=timeout) as resp:
+            data = resp.read(MAX_BODY_BYTES + 1)
+            if len(data) > MAX_BODY_BYTES:
+                raise MCPError("bad_response", f"The MCP server sent a body over {MAX_BODY_BYTES} bytes.")
+            return resp.status, {k.lower(): v for k, v in resp.headers.items()}, data
+    except urllib.error.HTTPError as e:   # 4xx, 5xx and the 3xx `_NoRedirect` refused; the body isn't used
+        e.close()
+        return e.code, {k.lower(): v for k, v in (e.headers or {}).items()}, b""
 
 
 class MCPClient:
@@ -115,29 +132,31 @@ class MCPClient:
             self._ids += 1
             return self._ids
 
-    def _ensure_session(self) -> None:
+    def _ensure_session(self) -> tuple[str | None, str]:
+        """The open session's (id, protocol version), opening one first if needed. Read under the lock, so a
+        caller never sees a session that's half reopened."""
         with self._lock:
             if self._ready:
-                return
-            self._session = None
+                return self._session, self._protocol
             status, headers, body = self._send({"jsonrpc": "2.0", "id": self._next_id(), "method": "initialize",
                                                 "params": {"protocolVersion": PROTOCOL_VERSION, "capabilities": {},
-                                                           "clientInfo": self._client_info}}, session=False)
+                                                           "clientInfo": self._client_info}}, None, None)
             result = self._parse(status, headers, body)
             version = result.get("protocolVersion")
-            self._protocol = version if isinstance(version, str) and version else PROTOCOL_VERSION
-            self._session = headers.get("mcp-session-id") or None
-            status, headers, body = self._send({"jsonrpc": "2.0", "method": "notifications/initialized"})
-            if status >= 400:
+            protocol = version if isinstance(version, str) and version else PROTOCOL_VERSION
+            session = headers.get("mcp-session-id") or None
+            status, headers, body = self._send({"jsonrpc": "2.0", "method": "notifications/initialized"},
+                                               session, protocol)
+            if not 200 <= status < 300:
                 raise self._http_error(status)
-            self._ready = True
+            self._session,self._protocol, self._ready = session, protocol, True
+            return session, protocol
 
     def _request(self, method: str, params: dict) -> dict:
         for attempt in (1, 2):
-            self._ensure_session()
-            session = self._session
+            session, protocol = self._ensure_session()
             status, headers, body = self._send({"jsonrpc": "2.0", "id": self._next_id(), "method": method,
-                                                "params": params})
+                                                "params": params}, session, protocol)
             if status == 404 and session is not None:
                 if attempt == 2:
                     break
@@ -148,13 +167,14 @@ class MCPClient:
             return self._parse(status, headers, body)
         raise MCPError("session_expired", "The MCP session expired again after reopening it.")
 
-    def _send(self, message: dict, *, session: bool = True) -> tuple[int, Mapping[str, str], bytes]:
+    def _send(self, message: dict, session: str | None,
+              protocol: str | None) -> tuple[int, Mapping[str, str], bytes]:
         headers = {**self._headers, "Content-Type": "application/json",
                    "Accept": "application/json, text/event-stream"}
+        if protocol:
+            headers["MCP-Protocol-Version"] = protocol
         if session:
-            headers["MCP-Protocol-Version"] = self._protocol
-            if self._session:
-                headers["Mcp-Session-Id"] = self._session
+            headers["Mcp-Session-Id"] = session
         try:
             status, resp_headers, body = self._post(self.url, json.dumps(message).encode(), headers, self.timeout)
         except MCPError:
@@ -171,7 +191,7 @@ class MCPClient:
         return MCPError(f"http_{status}", f"The MCP server answered HTTP {status}.")
 
     def _parse(self, status: int, headers: Mapping[str, str], body: bytes) -> dict:
-        if status >= 400:
+        if not 200 <= status < 300:            # a 3xx too: redirects aren't followed
             raise self._http_error(status)
         ctype = headers.get("content-type", "")
         try:
@@ -183,6 +203,8 @@ class MCPClient:
             if isinstance(msg, dict) and ("result" in msg or "error" in msg):
                 if "error" in msg:
                     code = msg["error"].get("code") if isinstance(msg["error"], dict) else None
+                    if not isinstance(code, int) or isinstance(code, bool):   # a server could put text in `code`
+                        code = "without an integer code"
                     raise MCPError("rpc_error", f"The MCP server returned JSON-RPC error {code}.")
                 return msg["result"] if isinstance(msg["result"], dict) else {}
         raise MCPError("bad_response", "The MCP server sent no JSON-RPC result.")
