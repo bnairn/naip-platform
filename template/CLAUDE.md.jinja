@@ -8,7 +8,14 @@
 - **Never log, print or trace content**: no prompts, model output, user data or secrets. Log counts and IDs.
 - **Settings go through `naip.config`**: add a field to `Settings` in `src/{{ package }}/settings.py` and read it
   with `get_settings()`; don't call `os.environ` directly. Log the config only via `naip.config.redacted()`.
-- **Secrets** live in Secret Manager{% if kind == 'personal' %} / 1Password{% endif %}; never commit them or print them.
+- **Secrets** live in {% if deploy == 'cloudrun' %}Secret Manager (deployed) and {% endif %}1Password (locally, through the
+  `op://` references in `.env.op`); never commit them or print them. A new secret gets a line in `.env.example`
+  and a reference in `.env.op`.
+- **`GET /health` stays content-free**: check names and booleans only, never a value, key or error message.
+- **Keep `ARCHITECTURE.md` current** when you add a module, endpoint, job, data store or deploy step, and add a
+  `decisions/NNNN-<topic>.md` record for a significant choice.
+- **CI gates**: ruff, the tests under coverage with `coverage report --fail-under=70`, and gitleaks
+  (`secrets.yml`). Fake credentials in tests stay short and low-entropy (`"fake-key"`).
 - **Model**: {{ llm_model }} via {% if kind == 'work' %}Anthropic directly (work data; no third party){% else %}OpenRouter (personal app; own key with a spending limit){% endif %}.
 - **Dependencies are locked**: `uv.lock` is committed, and CI, deploy and the Dockerfile run `uv sync --locked`.
   After changing a dependency in `pyproject.toml`, run `uv lock` and commit both files.

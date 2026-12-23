@@ -1,0 +1,35 @@
+# 0001: Start from naip-platform's app template
+
+- **Status:** accepted
+- **Date:** the date of this file's first commit
+
+## Decision
+
+{{ app_name }} was generated from [naip-platform's template](https://github.com/bnairn/naip-platform) at
+{% if _copier_answers is defined and _copier_answers._commit is defined %}`{{ _copier_answers._commit }}`{% else %}an untagged commit{% endif %}, with these answers:
+
+| Question | Answer |
+|---|---|
+| kind | {{ kind }} |
+| llm_model | {{ llm_model }} |
+| deploy | {{ deploy }} |
+{% if deploy == 'cloudrun' %}| gcp_project | {{ gcp_project }} |
+| region | {{ region }} |
+{% endif %}| github_repo | {{ github_repo }} |
+| evals | {{ evals }} |
+| alerts | {{ alerts }} |
+| embeddings | {{ embeddings }} |
+| kg_schema | {{ kg_schema }} |
+| agent | {{ agent }} |
+
+`.copier-answers.yml` holds the same answers and is what `uvx copier update --trust` reads.
+
+## Why
+
+The template brings the naip packages (settings, logs, traces, cost events, one model client), locked
+dependencies, CI with a coverage floor and a secret scan, and the docs the naip standards ask for.
+
+## Consequences
+
+Template changes reach this app through `copier update`. This file is skipped by updates: it records the
+starting point. Add later decisions as `0002-<topic>.md` and on.

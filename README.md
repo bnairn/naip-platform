@@ -259,8 +259,11 @@ gates in CI, naip-alerts (a failure page and a dead-man's-switch heartbeat on th
 keyless deploy-on-merge plus `infra/setup.sh` for the one-time setup. Three questions, all off by default, add
 naip-embeddings ("uses embeddings?": `embeddings.py` with a bounded cache), naip-kg-schema ("Neo4j schema?":
 `schema.py` with the declared constraints and indexes) and naip-agent-kit ("agent loop?": `agent.py`, a tool
-loop on the app's model client), each with an offline test. `uvx copier update --trust` inside an app pulls
-later template changes.
+loop on the app's model client), each with an offline test. Every app also starts with a `GET /health` of
+content-free checks, `ARCHITECTURE.md`, `decisions/0001-template.md`, a `.env.op` of 1Password `op://`
+references (the `op_vault` answer; the placeholder `VAULT` is flagged in its README), CI that fails below 70%
+coverage, and a gitleaks secret scan. `uvx copier update --trust` inside an app pulls later template changes;
+it leaves `ARCHITECTURE.md`, `decisions/0001-template.md` and `.env.op` alone once they exist.
 
 ## Releasing
 

@@ -1,0 +1,55 @@
+# {{ app_name }}: architecture
+
+{{ description }}
+
+This started as the skeleton naip-platform's template generates. Keep it describing the app as built: update it
+when you add a module, an endpoint, a job, a data store or a deploy step.
+
+## Modules
+
+| Path | What it does |
+|---|---|
+| `src/{{ package }}/app.py` | FastAPI service: `GET /ping`, `GET /health` (content-free checks), `POST /ask` (example). `llm()` is the one model client. |
+| `src/{{ package }}/jobs.py` | Batch entry points (`python -m {{ package }}.jobs daily`){% if deploy == 'cloudrun' %}, run as a Cloud Run job{% endif %}. |
+| `src/{{ package }}/settings.py` | Settings from the environment through naip-config (`get_settings()`). |
+{% if embeddings %}| `src/{{ package }}/embeddings.py` | `embedder()`: naip-embeddings with a bounded cache. |
+{% endif %}{% if kg_schema %}| `src/{{ package }}/schema.py` | The Neo4j constraints and indexes (naip-kg-schema). |
+{% endif %}{% if agent %}| `src/{{ package }}/agent.py` | `run()`: a naip-agent-kit tool loop with an approval gate. |
+{% endif %}
+## naip packages
+
+- **naip-config**: settings and env var names.
+- **naip-obs**: JSON logs, Langfuse traces (metadata only), and one `http`, `run` or `llm` event per request,
+  job run and model call to the Grafana dashboards (workload `{{ app_slug }}`).
+- **naip-cost**: the price table behind each call's `cost_usd`.
+- **naip-llm**: every model call ({{ llm_model }} via {% if kind == 'work' %}Anthropic{% else %}OpenRouter{% endif %}), with fallbacks and truncation checks.
+{% if alerts %}- **naip-alerts**: pages and the heartbeat.
+{% endif %}{% if embeddings %}- **naip-embeddings**: embeddings, batched and cached without text.
+{% endif %}{% if kg_schema %}- **naip-kg-schema**: declared Neo4j schema and migrations.
+{% endif %}{% if agent %}- **naip-agent-kit**: the tool loop.
+{% endif %}{% if evals %}- **naip-evals** (dev only): offline regression gates in `tests/test_evals.py`.
+{% endif %}
+## Data flow
+
+A request or job runs inside a `naip.obs.RunContext`, calls the model through `llm()`, and returns the result.
+Nothing is stored yet. Describe each data source, store and outbound action here as you add it, and what is
+kept out of logs and traces.
+
+## Deploy
+
+{% if deploy == 'cloudrun' %}Cloud Run in `{{ gcp_project }}` ({{ region }}): a service and a daily job, built from the `Dockerfile`.
+`infra/setup.sh` creates them once; `.github/workflows/deploy.yml` deploys every push to `main` with keyless
+auth from `{{ github_repo }}`. Secrets come from Secret Manager.
+{% else %}None yet (`deploy: none`). Run it locally (see README.md). Describe where it runs here once it does.
+{% endif %}Locally, secrets come from 1Password through `.env.op` (`op run --env-file=.env.op -- ...`).
+
+## Tests and CI
+
+`tests/` runs offline with a fake model backend: no network, no API spend. CI (`.github/workflows/ci.yml`) runs
+`uv sync --locked`, `ruff check .`, the tests under coverage with a 70% floor, and `secrets.yml` runs gitleaks
+on every push and pull request.
+
+## Decisions
+
+Significant choices are recorded in `decisions/`, one numbered file each. `0001` records how the app was
+generated.

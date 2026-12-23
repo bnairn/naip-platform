@@ -21,6 +21,26 @@ def test_ping_and_ask(monkeypatch):
         assert client.post("/ask", json={"question": "6 x 7?"}).json()["answer"] == "42"
 
 
+def test_health_reports_names_and_booleans(monkeypatch):
+    monkeypatch.setattr(app_module, "_llm", LLM(FakeBackend(), "{{ llm_model }}"))
+    with TestClient(app_module.app) as client:
+        r = client.get("/health")
+    assert r.status_code == 200
+    assert r.json() == {"status": "ok", "checks": {"settings": True, "llm": True}, "llm_backend": "fake"}
+
+
+def test_health_is_503_without_a_model_client_and_hides_the_error(monkeypatch):
+    def broken():
+        raise ValueError("NAIP_LLM_MODEL=secret-looking-detail")
+
+    monkeypatch.setattr(app_module, "llm", broken)
+    with TestClient(app_module.app) as client:
+        r = client.get("/health")
+    assert r.status_code == 503
+    assert r.json() == {"status": "degraded", "checks": {"settings": True, "llm": False}, "llm_backend": None}
+    assert "secret-looking-detail" not in r.text
+
+
 def test_settings_build_with_no_env_file(monkeypatch, tmp_path):
     monkeypatch.chdir(tmp_path)   # no .env here
     for name in ("APP_ENV", "LOG_LEVEL", "K_SERVICE"):

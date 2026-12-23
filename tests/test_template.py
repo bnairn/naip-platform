@@ -32,7 +32,8 @@ EXTRAS = {"embeddings": "naip-embeddings", "kg_schema": "naip-kg-schema", "agent
 
 def _answers(kind: str, package: str, **extras: bool) -> dict:
     return {"app_name": "Test App", "app_slug": "test-app", "package": package, "description": "An AI app",
-            "kind": kind, "llm_model": "claude-opus-5-5", "deploy": "cloudrun", "evals": True, "alerts": True,
+            "kind": kind, "llm_model": "claude-opus-5-5", "deploy": "cloudrun", "gcp_project": "test-project",
+            "region": "us-west1", "github_repo": "bnairn/test-app", "op_vault": "VAULT", "evals": True, "alerts": True,
             **dict.fromkeys(EXTRAS, False), **extras, **PINS}
 
 
@@ -167,4 +168,72 @@ def test_generated_app_passes_its_own_tests_and_lint(kind, embeddings, kg_schema
     assert ("NAIP_EMBED_PROVIDER=" in env_example) is embeddings
     assert ("NEO4J_URI=" in env_example) is kg_schema
     _run([sys.executable, "-m", "ruff", "check", "--no-cache", "."], app)
-    _run([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "tests"], app)
+    _run([sys.executable, "-m", "coverage", "run", "--data-file=.coverage", "-m", "pytest", "-q",
+          "-p", "no:cacheprovider", "tests"], app)
+    _run([sys.executable, "-m", "coverage", "report", "--data-file=.coverage", "--fail-under=70"], app)
+
+
+def _env_keys(text: str) -> list[str]:
+    return [line.split("=", 1)[0] for line in text.splitlines() if line and not line.startswith("#")]
+
+
+# naip-control's audit: an `op://` reference, or a value whose name says secret must be empty.
+SECRET_NAME = re.compile(r"(?i)(secret|passw(?:or)?d|token|api_?key|private_?key|webhook)")
+
+
+@pytest.mark.parametrize(("kind", "deploy", "flags"), [
+    ("work", "cloudrun", False), ("work", "none", True), ("personal", "none", True), ("personal", "cloudrun", False)])
+def test_generated_app_has_the_standard_files(kind, deploy, flags, tmp_path):
+    """ARCHITECTURE.md, decisions/, .env.op, /health, a coverage floor and a secret scan (naip-platform#141)."""
+    answers = {**_answers(kind, "test_app", **dict.fromkeys(EXTRAS, flags)), "deploy": deploy}
+    written = _render_app(answers, tmp_path)
+    for path in ("ARCHITECTURE.md", "decisions/0001-template.md", ".env.op", ".github/workflows/secrets.yml"):
+        assert path in written, path
+    arch = (tmp_path / "ARCHITECTURE.md").read_text(encoding="utf-8")
+    assert ("Cloud Run in `test-project`" in arch) is (deploy == "cloudrun")
+    assert "{{" not in arch and "{%" not in arch
+    decision = (tmp_path / "decisions/0001-template.md").read_text(encoding="utf-8")
+    assert f"| deploy | {deploy} |" in decision and "an untagged commit" in decision
+    # copier doesn't trim block tags: a false `{% if %}` on its own line would leave a blank line that splits a table.
+    for text in (arch, decision):
+        assert "|\n\n|" not in text and "\n\n\n" not in text
+
+    example = (tmp_path / ".env.example").read_text(encoding="utf-8")
+    env_op = (tmp_path / ".env.op").read_text(encoding="utf-8")
+    assert _env_keys(env_op) == _env_keys(example)
+    assert "\n\n\n" not in env_op
+    for line in env_op.splitlines():
+        if line and not line.startswith("#") and SECRET_NAME.search(line.split("=", 1)[0]):
+            value = line.split("=", 1)[1]
+            assert value == "" or value == f"op://VAULT/test-app/{line.split('=', 1)[0]}", line
+    assert f"{'ANTHROPIC' if kind == 'work' else 'OPENROUTER'}_API_KEY=op://VAULT/test-app/" in env_op
+    assert "VAULT is a placeholder" in env_op
+    assert "**Before the first `op run`:**" in (tmp_path / "README.md").read_text(encoding="utf-8")
+
+    app_py = (tmp_path / "src/test_app/app.py").read_text(encoding="utf-8")
+    assert '@api.get("/health")' in app_py and "def health(" in app_py
+    ci = (tmp_path / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+    assert "coverage report --fail-under=70" in ci and "coverage run -m pytest" in ci
+    assert "coverage" in "".join(tomllib.loads((tmp_path / "pyproject.toml").read_text())["dependency-groups"]["dev"])
+    scan = (tmp_path / ".github/workflows/secrets.yml").read_text(encoding="utf-8")
+    assert re.search(r"gitleaks/gitleaks-action@[0-9a-f]{40}\b", scan)
+    assert "fetch-depth: 0" in scan and "pull-requests: read" in scan
+
+
+def test_named_vault_drops_the_placeholder_notes(tmp_path):
+    _render_app({**_answers("work", "test_app"), "op_vault": "Apps"}, tmp_path)
+    env_op = (tmp_path / ".env.op").read_text(encoding="utf-8")
+    assert "ANTHROPIC_API_KEY=op://Apps/test-app/ANTHROPIC_API_KEY" in env_op
+    assert "placeholder" not in env_op
+    assert "Before the first" not in (tmp_path / "README.md").read_text(encoding="utf-8")
+
+
+def test_skip_if_exists_lists_files_the_template_writes():
+    """`copier update` leaves these to the app; each must be a file the template renders."""
+    copier_yml = (ROOT / "copier.yml").read_text(encoding="utf-8")
+    block = re.search(r"^_skip_if_exists:\n((?:  - .+\n)+)", copier_yml, re.MULTILINE)
+    assert block
+    skipped = [line.strip()[2:] for line in block.group(1).splitlines()]
+    assert skipped == ["ARCHITECTURE.md", "decisions/0001-template.md", ".env.op"]
+    for path in skipped:
+        assert (TEMPLATE / f"{path}.jinja").is_file(), path
