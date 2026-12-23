@@ -79,4 +79,4 @@ naip_alerts: {type: str, default: "0.2.0", when: false}
 naip_config: {type: str, default: "0.2.0", when: false}
 naip_embeddings: {type: str, default: "0.2.0", when: false}
 naip_kg_schema: {type: str, default: "0.1.0", when: false}
-naip_agent_kit: {type: str, default: "0.3.0", when: false}
+naip_agent_kit: {type: str, default: "0.4.0", when: false}

@@ -21,4 +21,4 @@ from naip.agent_kit.tools import Tool, ToolRegistry
 
 __all__ = ["Agent", "AgentResult", "ApprovalStore", "Approvals", "CallRecord", "Claim", "Done", "MemoryStore",
            "Pending", "ServerToolFinished", "Tool", "ToolCallFailed", "ToolFinished", "ToolRegistry", "ToolStarted"]
-__version__ = "0.3.0"
+__version__ = "0.4.0"

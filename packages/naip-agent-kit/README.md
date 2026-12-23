@@ -5,7 +5,7 @@ OpenAI-compatible backend; a tool registry that builds schemas and validates arg
 for actions that leave the app. Design: [`docs/prd/72-naip-agent-kit.md`](../../docs/prd/72-naip-agent-kit.md).
 
 ```bash
-uv add "naip-agent-kit>=0.3.0,<0.4"
+uv add "naip-agent-kit>=0.4.0,<0.5"
 ```
 
 ## The loop
