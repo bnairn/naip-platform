@@ -1,5 +1,25 @@
 # naip-agent-kit changelog
 
+## Unreleased
+- New `naip.agent_kit.mcp` (#135), standard library only: `MCPClient(url, headers=, timeout=, name=, post=)`
+  talks to an MCP server over Streamable HTTP (protocol `2025-06-18`). It opens one session for all threads,
+  sends `Mcp-Session-Id` and `MCP-Protocol-Version` on later calls, reads a JSON or SSE body, and reopens an
+  expired session once on HTTP 404. `list_tools()` returns the server's tool dicts. `call_tool(name, args)`
+  returns `MCPResult(text, structured, is_error)`. `MCPError` (with a `kind`) never carries the headers or the
+  token. `post=` replaces the network in tests. Redirects aren't followed (a 3xx raises
+  `MCPError("http_<status>")`, so the token never goes to another host), and a body over `MAX_BODY_BYTES`
+  (8 MiB) raises `bad_response`.
+- New `add_mcp_tools(registry, client, allow={server name: app description}, prefix=, available=,
+  max_result_chars=20_000, pin=, action=, describe=)` registers only the allowlisted tools, with the app's
+  descriptions. `parameters` are rebuilt from structural keys only (`type`, `properties`, `required`,
+  `items`, `enum`, `minimum`/`maximum`, `additionalProperties: false`), so no server-written text reaches
+  the tool list. A tool is skipped and logged by name when the server doesn't list it, when it has a
+  property name that isn't an identifier or a free-text `enum` value, when its `pin` (`schema_pin()`, a
+  sha256 of the rebuilt schema) doesn't match, or when it's annotated `readOnlyHint: false` /
+  `destructiveHint: true` without an `action=` entry. Arguments outside `properties` or missing a `required`
+  key raise `MCPArgumentError` before the server is called. A result with `isError` raises `MCPToolError`.
+  The model sees `The tool failed (<type>).` for both.
+
 ## 0.3.0 (2026-12-22)
 - Anthropic code execution keeps one container across a run's steps (#131). Once a response names a
   `container`, every later `llm.call` / `llm.stream` in the run, the final call included, passes
