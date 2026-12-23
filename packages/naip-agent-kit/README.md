@@ -99,6 +99,45 @@ own, its reply arrives as one chunk. `Done.result` equals what `run()` returns f
 - `tools.specs("anthropic" | "openai", ctx)` renders the definitions. `specs("openai")` raises when a provider
   tool is registered, and so does `Agent(...)` on an OpenAI-shaped `LLM`.
 
+## MCP servers (unreleased)
+
+`naip.agent_kit.mcp` puts an allowlist of an MCP server's tools in a registry. Standard library only.
+
+```python
+from naip.agent_kit.mcp import MCPClient, MCPError, add_mcp_tools, schema_pin
+
+client = MCPClient(url, headers={"Authorization": f"Bearer {token}"}, timeout=60.0, name="app")
+added = add_mcp_tools(
+    tools, client,
+    allow={"search": "Search the pages shared with the app. Args: query."},  # server name -> your description
+    prefix="notes_",                          # registered as notes_search
+    available=lambda ctx: ctx.notes_enabled,
+    max_result_chars=20_000,
+    pin={"search": "sha256:..."},             # optional: schema_pin(tool["inputSchema"]) when you reviewed it
+    action={"create_page": "notes.create"},   # needed for a write-annotated tool; it is then guarded
+)
+client.list_tools()                           # the server's tool dicts
+client.call_tool("search", {"query": "q3"})   # MCPResult(text, structured, is_error)
+```
+
+- **`MCPClient`** speaks Streamable HTTP, protocol `2025-06-18`. It opens one session for all threads and sends
+  `Mcp-Session-Id` and `MCP-Protocol-Version` on later calls. It accepts a JSON or SSE body and reopens an expired
+  session once on HTTP 404. `MCPError.kind` is a fixed label (`unauthorized`, `http_500`, `rpc_error`,
+  `network`, `bad_response`, `session_expired`). Messages never hold the headers, the token or the URL. Pass
+  `post=` to replace the network in tests.
+- **Only `allow`ed tools are registered, with your description.** There is no "register everything" mode.
+- **No server text reaches the tool list.** `parameters` keep only `type`, `properties` (names and their
+  schemas), `required`, `items`, `enum`, `minimum`/`maximum` and `additionalProperties: false`. Every other key
+  is dropped at every level. A tool is skipped, and logged by name, in these cases: a property name that isn't
+  an identifier, a string `enum` value outside `^[A-Za-z0-9_.-]{1,40}$`, a `pin` that doesn't match, a tool the
+  server doesn't list, or a tool annotated `readOnlyHint: false` or `destructiveHint: true` without an `action`
+  entry.
+- **Pins** hash the rebuilt schema, so wording changes don't move them. An added, renamed or retyped property does.
+- **Calls.** Arguments outside `properties` or missing a `required` key raise `MCPArgumentError` before the
+  server is called. A result with `isError` raises `MCPToolError`. In the loop the model sees `The tool failed
+  (MCPArgumentError).` and the like. Otherwise the tool returns the text blocks, or `structuredContent` as JSON
+  when there is no text, cut to `max_result_chars`.
+
 ## Approvals
 
 A tool registered with `action="..."` is guarded when the action is in `guarded` or `always_guarded`. The loop

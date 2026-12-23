@@ -26,7 +26,8 @@ installed on the naip-agents VM, the uptime timer in `deploy/vm/`. It holds:
    naip-config (no naip deps): naip-obs, naip-llm, naip-alerts, naip-neo4j and naip-embeddings read the environment through it
    naip-neo4j ──► naip-config; ──(optional)──► naip-obs step spans; ──► Neo4j / Aura (neo4j driver)
    naip-kg-schema ──► naip-neo4j (client, sessions); writes NaipSchemaMigration nodes into each app's own graph
-   naip-agent-kit ──► naip-llm (every model call), naip-obs (step/tool spans, `approval` events), pydantic
+   naip-agent-kit ──► naip-llm (every model call), naip-obs (step/tool spans, `approval` events), pydantic;
+                      naip.agent_kit.mcp ──► an app's MCP servers (Streamable HTTP, urllib)
    naip-embeddings ──► naip-obs llm spans/events, naip-cost, naip-config; ──► OpenAI (or compatible) / Voyage;
                        search() queries a Neo4j vector index through the app's own driver or session
 ```
@@ -334,6 +335,13 @@ One model-driven tool loop, a tool registry and an approval gate (PRD `docs/prd/
   and calls `notify`; `decide()` claims atomically through the store and runs the action at most once),
   `ApprovalStore` (protocol: `create`, `claim`, `finish`), `Pending`, `Claim`, `MemoryStore`. A guarded tool
   never runs in the loop, and with no gate it refuses. A record a crash leaves in `processing` stays there.
+- `mcp.py` (unreleased): `MCPClient`, a standard-library Streamable HTTP MCP client (protocol `2025-06-18`; one
+  session shared by all threads, reopened once on HTTP 404; JSON or SSE bodies; `post=` replaces the network), and
+  `add_mcp_tools(registry, client, allow=...)`, which registers only the allowlisted server tools, each with the
+  app's description and with `parameters` rebuilt from structural schema keys, so no server-written text reaches
+  the tool list. Tools with a non-identifier property name, a free-text `enum` value, a mismatched `pin`
+  (`schema_pin()`) or a write annotation without `action=` are skipped and logged by name. Arguments are checked
+  against the rebuilt `properties` and `required` before the server is called.
 - `testing.py`: `FakeLLM`, a real naip-llm `LLM` over a scripted backend in either shape, recording each request.
 
 Tracing: one `step` span named `agent` per run (purpose, steps, tool calls, stop) and one naip-obs `tool` span
