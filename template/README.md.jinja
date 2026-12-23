@@ -15,13 +15,25 @@ uv run --env-file .env uvicorn {{ package }}.app:app --reload
 uv run --env-file .env python -m {{ package }}.jobs daily
 ```
 
+Or keep the secrets in 1Password: `.env.op` has the same settings, each secret as an `op://` reference to the
+item `{{ op_vault }} / {{ app_slug }}` (one field per variable), and `op run --env-file=.env.op -- uv run uvicorn
+{{ package }}.app:app` fills them in. `.env.op` is committed; never put a value in it.
+{% if op_vault == 'VAULT' %}
+**Before the first `op run`:** `VAULT` in `.env.op` is a placeholder. Replace it with the vault that holds the
+item, and create the item with those fields.
+{% endif %}
+
 ## What you get
 
 - **`naip.llm.LLM`** (`{{ package }}.app.llm()`): every model call traced with tokens, cost and latency; fallback
   models; cut-off answers raise instead of being half-read; structured output with Pydantic.
 - **`naip.obs`**: JSON logs with trace IDs, Langfuse traces (metadata only), one health event per request,
   job run and model call to the Grafana dashboards (numbers only).
-- **CI** on every PR{% if deploy == 'cloudrun' %}, and **deploy on merge** to Cloud Run (keyless){% endif %}.
+- **`GET /health`**: content-free readiness (settings load, model client configured), as check names and
+  booleans, and 503 when one fails. `GET /ping` is the liveness probe.
+- **CI** on every PR: lint, tests with a 70% coverage floor, and a gitleaks secret scan{% if deploy == 'cloudrun' %}, and **deploy on merge** to Cloud Run (keyless){% endif %}.
+- **Docs**: `ARCHITECTURE.md` (keep it current) and `decisions/` (one record per significant choice; `0001` says
+  how the app was generated).
 {% if evals %}
 - **`naip.evals`**: regression gates in `tests/test_evals.py` (prompt cache, routing, cost, output). They use a fake model, so CI spends nothing.
 {% endif %}

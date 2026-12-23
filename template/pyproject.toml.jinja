@@ -37,6 +37,7 @@ dev = [
     "pytest>=8",
     "ruff>=0.8",
     "httpx>=0.27",
+    "coverage>=7.6",
 {% if evals %}
     "naip-evals{{ naip(naip_evals) }}",
 {% endif %}
@@ -54,6 +55,14 @@ packages = ["src/{{ package }}"]
 exclude-newer = "7 days"
 # Except the naip packages: they're Bryan's own, and a release's bump PR should lock it the same day.
 exclude-newer-package = { naip-config = false, naip-obs = false, naip-cost = false, naip-llm = false, naip-alerts = false, naip-evals = false{% if embeddings %}, naip-embeddings = false{% endif %}{% if kg_schema %}, naip-kg-schema = false, naip-neo4j = false{% endif %}{% if agent %}, naip-agent-kit = false{% endif %} }
+
+[tool.coverage.run]
+# CI: coverage run -m pytest, then coverage report --fail-under=70. Measure the app, not the tests.
+source = ["src"]
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = true
 
 [tool.ruff]
 line-length = 120

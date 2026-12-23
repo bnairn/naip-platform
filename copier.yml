@@ -6,6 +6,12 @@ _answers_file: .copier-answers.yml
 # --locked (H3). Commit it with the app. uv is already there: the template is run with uvx.
 _tasks:
   - "uv lock"
+# Written once, then the app's own: `copier update` leaves them alone (0001 records the starting point, and
+# .env.op holds the real vault name once it's filled in).
+_skip_if_exists:
+  - ARCHITECTURE.md
+  - decisions/0001-template.md
+  - .env.op
 
 app_name:
   type: str
@@ -48,6 +54,11 @@ github_repo:
   type: str
   help: GitHub repo (owner/name) that will deploy it
   default: "bnairn/{{ app_slug }}"
+op_vault:
+  type: str
+  help: "1Password vault for .env.op's op:// references (keep VAULT to fill it in later; the README says where)"
+  default: VAULT
+  validator: "{% if not (op_vault | regex_search('^[A-Za-z0-9][A-Za-z0-9_-]*$')) %}letters, digits, dashes, underscores (a vault with spaces: use its ID){% endif %}"
 evals:
   type: bool
   help: "Install naip-evals as a dev dependency for CI regression gates (prompt cache, routing, cost, output). No API spend."

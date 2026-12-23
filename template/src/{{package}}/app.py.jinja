@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Response
 from naip import obs
 from naip.llm import LLM
 from naip.obs.asgi import RequestEvents
@@ -42,6 +42,28 @@ api = FastAPI(title="{{ app_name }}", lifespan=lifespan)
 @api.get("/ping")
 def ping() -> dict:
     return {"ok": True}
+
+
+@api.get("/health")
+def health(response: Response) -> dict:
+    """Content-free readiness: check names and booleans only, never a value, key or error message.
+    503 if any check fails. Add a check per dependency the app gains (a database, a queue)."""
+    checks: dict[str, bool] = {}
+    try:
+        get_settings()
+        checks["settings"] = True
+    except Exception:   # noqa: BLE001 - any failure is a False check, and its message stays out of the reply
+        checks["settings"] = False
+    try:
+        client = llm()
+        checks["llm"] = bool(client.model)
+    except Exception:   # noqa: BLE001
+        client, checks["llm"] = None, False
+    ok = all(checks.values())
+    if not ok:
+        response.status_code = 503
+    return {"status": "ok" if ok else "degraded", "checks": checks,
+            "llm_backend": getattr(getattr(client, "backend", None), "name", None)}
 
 
 class AskIn(BaseModel):
