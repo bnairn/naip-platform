@@ -372,6 +372,7 @@ def test_consumer_manifest_lists_downstream_apps() -> None:
         ("bnairn/chief-of-staff", "pyproject.toml", "main"),
         ("bnairn/n886b-digital-twin", "pyproject.toml", "main"),
         ("bnairn/swon", "pyproject.toml", "main"),
+        ("bnairn/naip-invest", "pyproject.toml", "main"),
     ]
 
 

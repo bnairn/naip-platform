@@ -25,6 +25,11 @@
       "repo": "bnairn/swon",
       "pyproject": "pyproject.toml",
       "base": "main"
+    },
+    {
+      "repo": "bnairn/naip-invest",
+      "pyproject": "pyproject.toml",
+      "base": "main"
     }
   ]
 }

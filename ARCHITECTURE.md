@@ -13,7 +13,8 @@ installed on the naip-agents VM, the uptime timer in `deploy/vm/`. It holds:
    naip-agents VM, with `uptime.yml` as a backstop).
 
 ```
-                 app (companion/Ari, chief-of-staff, workgraph, n886b-digital-twin, swon, template apps)
+                 app (companion/Ari, chief-of-staff, workgraph, n886b-digital-twin, swon, naip-invest,
+                      template apps)
                    │ installs naip-* from PyPI as ranges: "naip-obs>=0.6.0,<0.7"
                    ▼
    naip-llm ──► naip-obs ──(optional)──► naip-cost          naip-alerts (no naip deps)
@@ -423,8 +424,8 @@ merge to main touching packages/naip-*/pyproject.toml
   requirement of a package names a workspace package (a misspelt one would resolve to whatever PyPI has). It is
   standard library only and reuses `release.py`'s parsers.
 - `releases/consumers.json` is the allowlist of downstream repos and the `pyproject.toml` to edit in each:
-  companion (`api/pyproject.toml`), workgraph, chief-of-staff, n886b-digital-twin, swon. A repo not listed is
-  never cloned.
+  companion (`api/pyproject.toml`), workgraph, chief-of-staff, n886b-digital-twin, swon, naip-invest. A repo not
+  listed is never cloned.
 - `propagate-pins.yml` mints a short-lived GitHub App installation token from `NAIP_APP_ID` and
   `NAIP_APP_PRIVATE_KEY` (`actions/create-github-app-token`, pinned by SHA). The token is scoped to the
   repos in `releases/consumers.json`, with contents write and pull requests write, and is revoked when
