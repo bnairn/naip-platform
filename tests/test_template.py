@@ -230,7 +230,8 @@ def test_named_vault_drops_the_placeholder_notes(tmp_path):
 
 def test_skip_if_exists_lists_files_the_template_writes():
     """`copier update` leaves these to the app; each must be a file the template renders."""
-    block = re.search(r"^_skip_if_exists:\n((?:  - .+\n)+)", (ROOT / "copier.yml").read_text(encoding="utf-8"), re.M)
+    copier_yml = (ROOT / "copier.yml").read_text(encoding="utf-8")
+    block = re.search(r"^_skip_if_exists:\n((?:  - .+\n)+)", copier_yml, re.MULTILINE)
     assert block
     skipped = [line.strip()[2:] for line in block.group(1).splitlines()]
     assert skipped == ["ARCHITECTURE.md", "decisions/0001-template.md", ".env.op"]

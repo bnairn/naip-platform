@@ -442,7 +442,8 @@ merge to main touching packages/naip-*/pyproject.toml
 
 `copier.yml` (`_subdirectory: template`) asks for the app name/slug/package, `kind` (`work`: Anthropic directly;
 `personal`: OpenRouter, so naip-llm gets the `openai` extra), `llm_model`, `deploy` (`cloudrun` or `none`), GCP
-project and region, `evals` and `alerts`, and three optional packages, all off by default: `embeddings`
+project and region, `op_vault` (the 1Password vault in `.env.op`'s references; default `VAULT`, a placeholder
+the generated README flags), `evals` and `alerts`, and three optional packages, all off by default: `embeddings`
 (naip-embeddings with the `openai` extra), `kg_schema` (naip-kg-schema) and `agent` (naip-agent-kit). Hidden
 answers `naip_obs` ... `naip_config`, `naip_embeddings`, `naip_kg_schema` and `naip_agent_kit` hold the current
 versions; `pyproject.toml.jinja` turns each into a PyPI range with the same rule as `release.py`'s
@@ -454,8 +455,10 @@ installs exempted through `exclude-newer-package`, so a release locks the same d
 - `src/<package>/settings.py`: `Settings(BaseAppSettings)` from naip-config's `settings` extra
   (`APP_ENV`, `LOG_LEVEL`; the app adds its own fields), `get_settings = settings_for(Settings)`, and
   `service_name()` (`K_SERVICE`, else the slug). naip-config is required next to the other naip packages.
-- `src/<package>/app.py`: FastAPI with `/ping` and an example `/ask` that calls `LLM.from_env()` inside a
-  `RunContext`, wrapped in `RequestEvents`; `get_settings()` and `obs.configure()` in the lifespan.
+- `src/<package>/app.py`: FastAPI with `/ping`, `/health` and an example `/ask` that calls `LLM.from_env()` inside a
+  `RunContext`, wrapped in `RequestEvents`; `get_settings()` and `obs.configure()` in the lifespan. `/health`
+  returns `{"status", "checks": {"settings": bool, "llm": bool}, "llm_backend"}`, and a 503 when a check fails;
+  never a value or an exception message.
 - `src/<package>/jobs.py`: `python -m <package>.jobs <name>`; each job runs in a `RunContext` and, with
   `alerts`, a heartbeat and a critical page on failure.
 - With `embeddings`: `src/<package>/embeddings.py`, `embedder()` from `Embedder.from_env()` with a
@@ -469,10 +472,15 @@ installs exempted through `exclude-newer-package`, so a release locks the same d
 - `tests/test_app.py`, and `tests/test_evals.py` when `evals` is on (naip-evals in the dev group);
   `tests/test_embeddings.py` (`FakeProvider`), `tests/test_schema.py` and `tests/test_agent.py` (`FakeLLM`) with
   their options.
-- `.github/workflows/ci.yml` (lint and tests); with `deploy == cloudrun`, `deploy.yml` (tests, then a keyless
+- `.github/workflows/ci.yml` (lint, then `coverage run -m pytest` and `coverage report --fail-under=70`, with
+  `coverage` in the dev group and `[tool.coverage.run] source = ["src"]`) and `secrets.yml` (gitleaks, the same
+  pinned action as this repo's); with `deploy == cloudrun`, `deploy.yml` (tests, then a keyless
   Workload Identity Federation login, image build and push to Artifact Registry, `gcloud run deploy` and
   `gcloud run jobs update`) and `infra/setup.sh` for the one-time GCP setup.
 - `Dockerfile`, `.env.example`, `README.md`, `CLAUDE.md`, `.copier-answers.yml`.
+- `.env.op`: the keys of `.env.example`, each secret as `op://<op_vault>/<slug>/<VAR>`. `ARCHITECTURE.md` (a
+  skeleton: modules, naip packages, data flow, deploy, tests) and `decisions/0001-template.md` (the template
+  commit and the answers). Copier's `_skip_if_exists` keeps `copier update` off these three once they exist.
 - `uv.lock`: copier's `_tasks` runs `uv lock` in the new app after `copy` and `update`. The generated CI,
   deploy and Dockerfile (`ghcr.io/astral-sh/uv:0.13.10`, `uv sync --locked --no-dev --no-editable`) install
   from it with `--locked`, so a missing or stale lock fails the build (H3, #20).
@@ -482,8 +490,11 @@ that they compile, and imports the rendered `settings.py` and builds its setting
 renders `pyproject.toml` and checks the naip ranges, the cooldown exemptions, and that `copier.yml`'s versions
 equal the workspace's. For each of the 8 combinations of `embeddings`, `kg_schema` and `agent` (work), plus
 personal with all three, it renders the whole app as copier would (file names included) and runs the generated
-app's `ruff check` and `pytest` in a subprocess against this workspace's packages (hence `fastapi` and `httpx`
-in the root dev group). Nothing in this repo runs a whole `copier copy` (`uv lock` needs PyPI); the generated
+app's `ruff check` and its tests under coverage with the 70% gate in a subprocess against this workspace's
+packages (hence `fastapi` and `httpx` in the root dev group). Four more renders (both `kind`s, both `deploy`s)
+check the standard files: `ARCHITECTURE.md` and `0001` without blank lines inside tables (copier doesn't trim
+block tags), `.env.op` with the same keys as `.env.example` and only `op://` refs or empty values for secrets,
+`/health`, the coverage gate and the pinned gitleaks action. Nothing in this repo runs a whole `copier copy` (`uv lock` needs PyPI); the generated
 app's own CI covers that.
 
 ## Dashboards and uptime
