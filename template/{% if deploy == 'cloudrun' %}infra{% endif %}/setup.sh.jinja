@@ -66,17 +66,43 @@ g scheduler jobs describe "${APP}-daily" --location "$REGION" >/dev/null 2>&1 ||
 g run jobs add-iam-policy-binding "${APP}-daily" --region "$REGION" --member "serviceAccount:$RUN_SA" \
   --role roles/run.invoker >/dev/null
 
-echo "==> keyless deploys from GitHub (main branch of $REPO only)"
+echo "==> keyless deploys from GitHub (deploy.yml on the main branch of $REPO only)"
 PN=$(g projects describe "$PROJECT" --format 'value(projectNumber)')
 POOL=projects/${PN}/locations/global/workloadIdentityPools/github
-PROVIDER_ID=gh-${APP:0:29}
+PROVIDER_ID=${PROVIDER_ID:-gh-${APP:0:29}}
+# The provider admits only deploy.yml's runs on main, not every workflow on main: another workflow (ci.yml, or
+# one added later) given id-token: write could otherwise act as the deployer. Inside deploy.yml only the deploy
+# job has id-token: write; the tests run in a job without it. repository_id pins the repo itself, so a renamed
+# or recreated repo can't take the name.
+REPO_ID=$(gh api "repos/${REPO}" --jq .id)
+case "$REPO_ID" in
+  "" | *[!0-9]*) echo "ERROR: unexpected repository id for ${REPO}: ${REPO_ID}" >&2; exit 1 ;;
+esac
+DEPLOY_WORKFLOW="${REPO}/.github/workflows/deploy.yml@refs/heads/main"
+CONDITION="assertion.repository_id == '${REPO_ID}' && assertion.repository == '${REPO}' \
+&& assertion.ref == 'refs/heads/main' && assertion.workflow_ref == '${DEPLOY_WORKFLOW}'"
 g iam workload-identity-pools describe github --location global >/dev/null 2>&1 || \
   g iam workload-identity-pools create github --location global --display-name "GitHub Actions"
-g iam workload-identity-pools providers describe "$PROVIDER_ID" --workload-identity-pool github --location global \
-  >/dev/null 2>&1 || g iam workload-identity-pools providers create-oidc "$PROVIDER_ID" \
-  --workload-identity-pool github --location global --issuer-uri https://token.actions.githubusercontent.com \
-  --attribute-mapping "google.subject=assertion.sub,attribute.repository=assertion.repository,attribute.ref=assertion.ref" \
-  --attribute-condition "assertion.repository=='${REPO}' && assertion.ref=='refs/heads/main'"
+if g iam workload-identity-pools providers describe "$PROVIDER_ID" --workload-identity-pool github \
+     --location global >/dev/null 2>&1; then
+  # Already there (an earlier run, or a provider shared with other repos via PROVIDER_ID). Replace only this
+  # repo's clause of its condition and keep the other repos' clauses as written; stop if a clause can't be
+  # attributed to one other repo (infra/wif_condition.py).
+  current=$(g iam workload-identity-pools providers describe "$PROVIDER_ID" --workload-identity-pool github \
+    --location global --format 'value(attributeCondition)')
+  echo "provider ${PROVIDER_ID} exists; its attribute condition was: ${current}"
+  merged=$(python3 -I "$(dirname "$0")/wif_condition.py" "$REPO" "$CONDITION" "$current")
+  if [ "$merged" != "$current" ]; then
+    echo "setting it to: ${merged}"
+    g iam workload-identity-pools providers update-oidc "$PROVIDER_ID" --workload-identity-pool github \
+      --location global --attribute-condition "$merged" >/dev/null
+  fi
+else
+  g iam workload-identity-pools providers create-oidc "$PROVIDER_ID" \
+    --workload-identity-pool github --location global --issuer-uri https://token.actions.githubusercontent.com \
+    --attribute-mapping "google.subject=assertion.sub,attribute.repository=assertion.repository,attribute.ref=assertion.ref" \
+    --attribute-condition "$CONDITION"
+fi
 g iam service-accounts add-iam-policy-binding "$DEPLOY_SA" --role roles/iam.workloadIdentityUser \
   --member "principalSet://iam.googleapis.com/${POOL}/attribute.repository/${REPO}" >/dev/null
 g artifacts repositories add-iam-policy-binding "$APP" --location "$REGION" --member "serviceAccount:$DEPLOY_SA" \

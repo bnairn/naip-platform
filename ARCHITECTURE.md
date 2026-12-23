@@ -474,9 +474,13 @@ installs exempted through `exclude-newer-package`, so a release locks the same d
   their options.
 - `.github/workflows/ci.yml` (lint, then `coverage run -m pytest` and `coverage report --fail-under=70`, with
   `coverage` in the dev group and `[tool.coverage.run] source = ["src"]`) and `secrets.yml` (gitleaks, the same
-  pinned action as this repo's); with `deploy == cloudrun`, `deploy.yml` (tests, then a keyless
-  Workload Identity Federation login, image build and push to Artifact Registry, `gcloud run deploy` and
-  `gcloud run jobs update`) and `infra/setup.sh` for the one-time GCP setup.
+  pinned action as this repo's); with `deploy == cloudrun`, `deploy.yml` (a `test` job with `contents: read`
+  only, then a `deploy` job, the only one with `id-token: write`: a keyless Workload Identity Federation login,
+  image build and push to Artifact Registry, `gcloud run deploy` and `gcloud run jobs update`) and
+  `infra/setup.sh` for the one-time GCP setup. The provider's condition admits only the app repo's
+  `deploy.yml` runs on `main` (`repository_id`, `repository`, `ref` and `workflow_ref`). When the provider
+  already exists, setup.sh replaces only the app's clause through `infra/wif_condition.py` and keeps the other
+  repos' clauses, and stops without a change if a clause doesn't pin `assertion.repository` to one other repo.
 - `Dockerfile`, `.env.example`, `README.md`, `CLAUDE.md`, `.copier-answers.yml`.
 - `.env.op`: the keys of `.env.example`, each secret as `op://<op_vault>/<slug>/<VAR>`. `ARCHITECTURE.md` (a
   skeleton: modules, naip packages, data flow, deploy, tests) and `decisions/0001-template.md` (the template
@@ -495,7 +499,10 @@ packages (hence `fastapi` and `httpx` in the root dev group). Four more renders 
 check the standard files: `ARCHITECTURE.md` and `0001` without blank lines inside tables (copier doesn't trim
 block tags), `.env.op` with the same keys as `.env.example` and only `op://` refs or empty values for secrets,
 `/health`, the coverage gate and the pinned gitleaks action. Nothing in this repo runs a whole `copier copy` (`uv lock` needs PyPI); the generated
-app's own CI covers that.
+app's own CI covers that. For `deploy == cloudrun` it checks that the rendered `deploy.yml` grants no `id-token`
+at workflow level and that no job running `uv`, `ruff` or `pytest` holds it, unit-tests `infra/wif_condition.py`
+(kept, replaced and refused clauses), and runs the rendered `infra/setup.sh` against fake `gcloud`, `gh` and `git`
+for a new provider, an existing one with another repo's clause, a current one, and one it must refuse.
 
 ## Dashboards and uptime
 
