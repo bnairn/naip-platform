@@ -13,11 +13,9 @@
 | kind | {{ kind }} |
 | llm_model | {{ llm_model }} |
 | deploy | {{ deploy }} |
-{% if deploy == 'cloudrun' %}
-| gcp_project | {{ gcp_project }} |
+{% if deploy == 'cloudrun' %}| gcp_project | {{ gcp_project }} |
 | region | {{ region }} |
-{% endif %}
-| github_repo | {{ github_repo }} |
+{% endif %}| github_repo | {{ github_repo }} |
 | evals | {{ evals }} |
 | alerts | {{ alerts }} |
 | embeddings | {{ embeddings }} |

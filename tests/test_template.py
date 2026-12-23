@@ -194,10 +194,14 @@ def test_generated_app_has_the_standard_files(kind, deploy, flags, tmp_path):
     assert "{{" not in arch and "{%" not in arch
     decision = (tmp_path / "decisions/0001-template.md").read_text(encoding="utf-8")
     assert f"| deploy | {deploy} |" in decision and "an untagged commit" in decision
+    # copier doesn't trim block tags: a false `{% if %}` on its own line would leave a blank line that splits a table.
+    for text in (arch, decision):
+        assert "|\n\n|" not in text and "\n\n\n" not in text
 
     example = (tmp_path / ".env.example").read_text(encoding="utf-8")
     env_op = (tmp_path / ".env.op").read_text(encoding="utf-8")
     assert _env_keys(env_op) == _env_keys(example)
+    assert "\n\n\n" not in env_op
     for line in env_op.splitlines():
         if line and not line.startswith("#") and SECRET_NAME.search(line.split("=", 1)[0]):
             value = line.split("=", 1)[1]
