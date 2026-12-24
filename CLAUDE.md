@@ -26,7 +26,7 @@ uv run --locked python scripts/verify.py   # release metadata: changelog heading
 
 ## Layout
 
-- `packages/naip-{obs,cost,llm,evals,alerts,config,neo4j,kg-schema,agent-kit,embeddings}/`: one library each,
+- `packages/naip-{obs,cost,llm,evals,alerts,config,neo4j,kg-schema,agent-kit,embeddings,slack}/`: one library each,
   with its own `pyproject.toml`, `CHANGELOG.md`, `src/naip/<name>/` (`naip/kg_schema/` for naip-kg-schema,
   `naip/agent_kit/` for naip-agent-kit) and `tests/`. They share the `naip` namespace package.
 - `template/` + `copier.yml`: the app template (`uvx copier copy --trust gh:bnairn/naip-platform my-app`).

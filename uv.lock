@@ -28,6 +28,7 @@ members = [
     "naip-neo4j",
     "naip-obs",
     "naip-platform",
+    "naip-slack",
 ]
 
 [[package]]
@@ -1629,6 +1630,7 @@ dependencies = [
     { name = "naip-llm", extra = ["openai"] },
     { name = "naip-neo4j" },
     { name = "naip-obs" },
+    { name = "naip-slack", extra = ["starlette"] },
 ]
 
 [package.dev-dependencies]
@@ -1653,6 +1655,7 @@ requires-dist = [
     { name = "naip-llm", extras = ["openai"], editable = "packages/naip-llm" },
     { name = "naip-neo4j", editable = "packages/naip-neo4j" },
     { name = "naip-obs", editable = "packages/naip-obs" },
+    { name = "naip-slack", extras = ["starlette"], editable = "packages/naip-slack" },
 ]
 
 [package.metadata.requires-dev]
@@ -1664,6 +1667,28 @@ dev = [
     { name = "pytest", specifier = ">=8" },
     { name = "ruff", specifier = ">=0.8" },
 ]
+
+[[package]]
+name = "naip-slack"
+version = "0.1.0"
+source = { editable = "packages/naip-slack" }
+dependencies = [
+    { name = "naip-agent-kit" },
+    { name = "naip-obs" },
+]
+
+[package.optional-dependencies]
+starlette = [
+    { name = "starlette" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "naip-agent-kit", editable = "packages/naip-agent-kit" },
+    { name = "naip-obs", editable = "packages/naip-obs" },
+    { name = "starlette", marker = "extra == 'starlette'", specifier = ">=0.37" },
+]
+provides-extras = ["starlette"]
 
 [[package]]
 name = "neo4j"
