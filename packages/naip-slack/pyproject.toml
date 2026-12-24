@@ -1,0 +1,25 @@
+[project]
+name = "naip-slack"
+version = "0.1.0"
+description = "Slack interactive requests for Nairn AI Projects apps: a signature check, an allowed-user check, work before and after the ack, typed confirmations and Approve/Reject bound to naip-agent-kit's Approvals"
+requires-python = ">=3.11"
+readme = "README.md"
+license = "MIT"
+dependencies = [
+    "naip-agent-kit>=0.4.0,<0.5",
+    "naip-obs>=0.6.0",
+]
+
+[project.optional-dependencies]
+starlette = ["starlette>=0.37"]
+
+[project.urls]
+Source = "https://github.com/bnairn/naip-platform/tree/main/packages/naip-slack"
+Changelog = "https://github.com/bnairn/naip-platform/blob/main/packages/naip-slack/CHANGELOG.md"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/naip"]

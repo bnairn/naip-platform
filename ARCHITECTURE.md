@@ -6,7 +6,7 @@ What is built on `main` as of 2026-12-16. For usage see the [README](README.md);
 naip-platform is not a service. Nothing here runs on its own except five GitHub Actions workflows and, once
 installed on the naip-agents VM, the uptime timer in `deploy/vm/`. It holds:
 
-1. Ten Python libraries (`packages/naip-*`) that the apps install from PyPI (NP-0017).
+1. Eleven Python libraries (`packages/naip-*`) that the apps install from PyPI (NP-0017).
 2. A copier template (`template/`, `copier.yml`) for new apps.
 3. Release tooling (`scripts/release.py`, `releases/consumers.json`, `release.yml`, `propagate-pins.yml`).
 4. Grafana dashboards as code (`dashboards/build.py`) and an uptime check (`scripts/uptime.py` on the
@@ -31,13 +31,15 @@ installed on the naip-agents VM, the uptime timer in `deploy/vm/`. It holds:
                       naip.agent_kit.mcp ──► an app's MCP servers (Streamable HTTP, urllib)
    naip-embeddings ──► naip-obs llm spans/events, naip-cost, naip-config; ──► OpenAI (or compatible) / Voyage;
                        search() queries a Neo4j vector index through the app's own driver or session
+   naip-slack ──► naip-obs (get_logger); naip.slack.approvals ──► naip-agent-kit Approvals;
+                  ──► Slack Web API (views.open, chat.update; urllib); [starlette] extra for the route
 ```
 
 ## The workspace
 
 One `uv` workspace (root `pyproject.toml`, `members = ["packages/*"]`). The root project `naip-platform`
-(version `0.0.0`, never released) depends on all ten packages as workspace sources (naip-config with its
-`settings` extra) so one `uv sync --locked` installs everything for tests. One `uv.lock` covers the workspace. `[tool.uv] exclude-newer = "7 days"` keeps
+(version `0.0.0`, never released) depends on all eleven packages as workspace sources (naip-config with its
+`settings` extra, naip-slack with `starlette`) so one `uv sync --locked` installs everything for tests. One `uv.lock` covers the workspace. `[tool.uv] exclude-newer = "7 days"` keeps
 the resolver off anything published in the last week.
 
 Every package:
@@ -51,7 +53,7 @@ Every package:
 
 Versions on `main` (each has a tag and is on PyPI, NP-0017): naip-obs 0.7.0, naip-cost 0.3.2, naip-config
 0.2.0, naip-llm 0.4.0, naip-alerts 0.2.0, naip-neo4j 0.1.1, naip-evals 0.1.1, naip-agent-kit 0.4.0,
-naip-embeddings 0.2.0 and naip-kg-schema 0.1.0. Each package publishes from its own `pypi-<package>` GitHub
+naip-embeddings 0.2.0 and naip-kg-schema 0.1.0. naip-slack 0.1.0 is new: the merge that adds it releases it. Each package publishes from its own `pypi-<package>` GitHub
 environment, which only allows deployments from `main` (NP-0017). A new package's environment has to exist,
 with that limit, before its first release run, or GitHub creates it without one (#91, `docs/RELEASING.md`).
 
@@ -354,6 +356,44 @@ and results go on spans only through naip-obs's `input()`/`output()`, which need
 event is in the schema above. Apps keep their stores, transports (Slack buttons, signed links) and executors;
 each app's migration is its own PR in that app's repo.
 
+### naip-slack (`packages/naip-slack`)
+
+Slack interactive requests (PRD `docs/prd/146-naip-slack.md`). Deps: `naip-agent-kit>=0.4.0,<0.5`,
+`naip-obs>=0.6.0`; extra `starlette`. No other third-party dependency (no `slack_sdk`, no `slack_bolt`): HMAC,
+form parsing, HTTP and threads are standard library. `import naip.slack` loads neither naip-agent-kit nor
+Starlette nor the `anthropic` SDK, and `naip.slack.approvals` doesn't load `anthropic` (a subprocess test checks
+both), so a Slack route imports fast. It reads no environment variables: apps pass the secret, token and ids.
+
+- `signature.py`: `verify_request(signing_secret, headers, body, now=, max_age_s=300)`: `v0=` HMAC-SHA256 over
+  `v0:<timestamp>:<body>` with `hmac.compare_digest`, an integer timestamp within the window in either
+  direction. A blank secret raises `ValueError`.
+- `interactions.py`: `Interaction`, `Reply`, `SlackInteractions` (`on_action`, `register`, `handle`,
+  `dispatch`), `start_daemon_thread`. `handle()` order: size (413) → signature (401, body unparsed) → retry
+  header (200) → parse (400 if a signed body isn't a payload) → allowed user and team (200, fails closed on a
+  raising or empty `allowed_users`) → the handler's request part (`before_ack`, `respond`; 500 if one raises).
+  The after-ack part is wrapped and handed to `run_after` by `dispatch()`. A request path over 2.5 s logs a
+  warning.
+- `confirm.py`: `typed_confirm`, `confirm_button`, `confirm_context`. `views.open` runs on the request with
+  `request_timeout_s` (default 2.0, `(0, 2.5]`); the submission's stripped text must equal the registered phrase.
+  `private_metadata` carries only the button value and the message to update.
+- `approvals.py`: `approval_blocks` (escaped description cut to 3,000 characters; button `value` = `pending.id`)
+  and `bind_approvals` (after the ack: `on_decide(approval_id, user_id)`, then `Approvals.decide()`, then one
+  `chat.update`; `on_decide` raising means no `decide()`). Only the button `value`, or a typed confirmation's
+  `private_metadata`, is read.
+- `api.py`: `SlackApi` (protocol, `call(method, payload, timeout=)`), `WebApi` (urllib, default timeout 10 s,
+  `repr` without the token), `SlackApiError` (`"<method>: <code>"`, no response body, raised `from None`).
+- `starlette.py`: `interactive_endpoint(slack)` reads the body up to `max_body_bytes` on the loop and runs
+  `dispatch` through `run_in_threadpool`.
+- `testing.py`: `signed_request`, `click_payload`, `typed_submission`, `FakeSlackApi`.
+
+Every app callable (`before_ack`, `respond`, `after_ack`, `run`, `on_decide`, `outcome_text`) and the
+`chat.update` call is wrapped: a failure is logged on `naip.slack` as the action id and the exception type, never
+its message or a traceback, and nothing reaches `threading.excepthook` or the framework's error handler. Logs
+never carry the payload, typed input, user, channel or team ids, whatever `NAIP_CAPTURE_PAYLOADS` says. The
+package adds no naip-obs event and no span, so the event schema above is unchanged: decisions emit the kit's
+`approval` event. Work after the ack needs the host to give CPU after the response (Cloud Run
+`--no-cpu-throttling`); the package can't check that, so each app's deploy does.
+
 ### Dependencies between packages
 
 | Package | Imports at runtime |
@@ -368,8 +408,9 @@ each app's migration is its own PR in that app's repo.
 | naip-kg-schema | naip-neo4j (declared; naip-config through it) |
 | naip-agent-kit | naip-llm and naip-obs (declared); naip-cost only through naip-llm |
 | naip-embeddings | naip-obs, naip-cost and naip-config (declared dependencies) |
+| naip-slack | naip-obs and naip-agent-kit (declared; the kit only from `naip.slack.approvals`) |
 
-naip-llm, naip-obs, naip-alerts, naip-neo4j, naip-kg-schema, naip-agent-kit and naip-embeddings declare naip
+naip-llm, naip-obs, naip-alerts, naip-neo4j, naip-kg-schema, naip-agent-kit, naip-embeddings and naip-slack declare naip
 dependencies, with `>=` lower bounds; the apps require ranges and `uv.lock` pins the exact versions. The `cost` extra on naip-obs and the `llm` extra on
 naip-evals are empty markers: the app requires the other package itself.
 
@@ -549,3 +590,5 @@ All third-party actions are pinned to commit SHAs. Tests use fakes; nothing call
 - The apps' move onto naip-kg-schema (their schema files, baselines and startup hooks): one issue per app in its
   own repo (#69 rollout steps 2-4).
 - The apps' move onto naip-agent-kit: one `needs-approval` issue and PR per app in its own repo (#72).
+- The apps' move onto naip-slack: one issue and PR per app in its own repo, after the release (#146 rollout
+  steps 2-3).
