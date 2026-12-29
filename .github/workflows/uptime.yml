@@ -28,7 +28,9 @@ jobs:
           # workload|target|method|url|expected status
           checks='ari|ari.nairn.us|GET|https://ari.nairn.us/health|200
           chief-of-staff|chief-of-staff service|GET|https://chief-of-staff-vmln4c22gq-uw.a.run.app/ping|200
-          workgraph|workgraph-mcp service|POST|https://workgraph-mcp-413074094298.us-west1.run.app/mcp|401'
+          workgraph|workgraph-mcp service|POST|https://workgraph-mcp-413074094298.us-west1.run.app/mcp|401
+          naip-invest|naip-invest service|GET|https://naip-invest-199234669543.us-east1.run.app/ping|200
+          n886b-twin|twin-mcp service|GET|https://twin-mcp-413074094298.us-west1.run.app/health|200'
           records=""
           while IFS='|' read -r workload target method url expect; do
             workload=$(echo "$workload" | xargs)

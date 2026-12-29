@@ -569,9 +569,13 @@ workflow binding, and a mapping it must refuse.
   columns link to Langfuse. `--apply` uploads them with `GRAFANA_URL` and `GRAFANA_SA_TOKEN`, loaded from
   `.env.op` (1Password references only); the JSON files are committed. Import steps:
   [dashboards/README.md](dashboards/README.md).
-- Uptime checks three endpoints (Ari's `/health`, the chief-of-staff service's `/ping`, and workgraph-mcp's
-  `/mcp`, which should answer 401) and posts one `uptime` event per check to Grafana Cloud's OTLP logs gateway.
-  Two copies of the same checks send them (NP-0015):
+- Uptime checks five endpoints (Ari's `/health`, the chief-of-staff service's `/ping`, workgraph-mcp's
+  `/mcp`, which should answer 401, the naip-invest paper service's `/ping`, and twin-mcp's `/health` as
+  workload `n886b-twin`) and posts one `uptime` event per check to Grafana Cloud's OTLP logs gateway. Every
+  dashboard workload has a check except `naip-control` and `swon`, which have no HTTP endpoint (swon is a
+  poller on a VPS with its own dead-man heartbeat); `tests/test_uptime.py` keeps that list explicit. twin-mcp
+  scales to zero, so a cold start can fail a probe; the twin is on-demand in naip-control's `workloads.json`,
+  so the watchdog doesn't page on it. Two copies of the same checks send them (NP-0015):
   - `scripts/uptime.py` (standard library only) from a systemd timer on the naip-agents VM every 5 minutes,
     `source = "vm"`. `deploy/vm/` has the units and Bryan's install steps; the token comes from 1Password via
     `op run`. Without `NAIP_EVENTS_TOKEN` it exits 2 and sends nothing; `--dry-run` probes without sending.
