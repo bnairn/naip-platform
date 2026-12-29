@@ -11,6 +11,7 @@ from naip.slack.approvals import (
     APPROVE_TYPED_ACTION,
     REJECT_ACTION,
     SECTION_MAX,
+    _cut,
     approval_blocks,
     bind_approvals,
     escape,
@@ -19,7 +20,7 @@ from naip.slack.confirm import callback_id
 from naip.slack.testing import FakeSlackApi, click_payload, typed_submission
 
 
-def _setup(*, on_decide=None, outcome_text=None, typed=None, clock=None, ttl_s=600):
+def _setup(*, on_decide=None, outcome_text=None, typed=None, typed_only=False, clock=None, ttl_s=600):
     api, runner, events = FakeSlackApi(), Runner(), []
     clock = clock or Clock()
     slack = make(api, run_after=runner, clock=clock)
@@ -40,7 +41,7 @@ def _setup(*, on_decide=None, outcome_text=None, typed=None, clock=None, ttl_s=6
         events.append(("on_decide", approval_id, user_id))
 
     bind_approvals(slack, approvals, run=run, on_decide=on_decide or default_on_decide,
-                   outcome_text=outcome_text, typed_confirm=typed)
+                   outcome_text=outcome_text, typed_confirm=typed, typed_only=typed_only)
     return slack, api, runner, events, approvals, store
 
 
@@ -193,6 +194,27 @@ def test_approval_blocks_cut_the_section_to_slacks_limit() -> None:
     assert escape("a<b>&") == "a&lt;b&gt;&amp;"
 
 
+@pytest.mark.parametrize(("text", "limit", "expected"), [
+    ("abcd&amp;xyz", 10, "abcd&amp;…"),       # a complete entity at the end is kept
+    ("abc&lt;", 7, "abc&lt;"),                  # fits: unchanged
+    ("abcde&amp;xyz", 10, "abcde…"),           # half an entity (&am) is removed
+    ("abcdefgh&amp;xyz", 10, "abcdefgh…"),     # a bare & is removed
+    ("a&amp;bcdefgh", 10, "a&amp;bcd…"),       # an entity further back is untouched
+    ("&lt;&gt;&amp;tail", 10, "&lt;&gt;…"),     # a bare & after two entities: only the & goes
+])
+def test_cut_keeps_complete_entities_and_drops_half_ones(text: str, limit: int, expected: str) -> None:
+    result = _cut(text, limit)
+    assert result == expected and len(result) <= limit
+
+
+def test_approval_blocks_keep_a_complete_entity_at_the_cut() -> None:
+    approvals, store = approvals_with()
+    # Escaped, the description's 2,994 x's and "&amp;" fill the 2,999 characters before the ellipsis exactly.
+    pending = store.get(request_payment(approvals, description="x" * (SECTION_MAX - 6) + "&" + "y" * 100))
+    text = approval_blocks(pending)[0]["text"]["text"]
+    assert len(text) == SECTION_MAX and text.endswith("&amp;…")
+
+
 def test_typed_approve_opens_the_modal_and_decides_only_after_the_right_phrase() -> None:
     slack, api, runner, events, approvals, store = _setup(typed="APPROVE")
     approval_id = request_payment(approvals)
@@ -245,6 +267,33 @@ def test_typed_approve_with_on_decide_raising_does_not_decide() -> None:
     runner.run_all()
     assert events == [] and store.get(approval_id).status == "pending"
     assert "wasn't recorded" in _update_text(api)
+
+
+def test_typed_only_ignores_a_plain_approve_click_and_still_approves_when_typed() -> None:
+    slack, api, runner, events, approvals, store = _setup(typed="APPROVE", typed_only=True)
+    approval_id = request_payment(approvals)
+    plain = slack.dispatch(*signed(click_payload(APPROVE_ACTION, approval_id)))
+    assert plain.status == 200 and plain.after is None
+    runner.run_all()
+    assert api.calls == [] and events == [] and store.get(approval_id).status == "pending"
+
+    slack.dispatch(*signed(typed_submission(APPROVE_TYPED_ACTION, "APPROVE", value=approval_id)))
+    runner.run_all()
+    assert [e[0] for e in events] == ["on_decide", "decide", "run"]
+    assert store.get(approval_id).status == "executed"
+
+
+def test_typed_only_still_registers_reject() -> None:
+    slack, api, runner, _events, approvals, store = _setup(typed="APPROVE", typed_only=True)
+    approval_id = request_payment(approvals)
+    _click(slack, runner, REJECT_ACTION, approval_id)
+    assert store.get(approval_id).status == "rejected" and "Rejected" in _update_text(api)
+
+
+def test_typed_only_without_typed_confirm_raises() -> None:
+    approvals, _store = approvals_with()
+    with pytest.raises(ValueError, match="typed_confirm"):
+        bind_approvals(make(FakeSlackApi()), approvals, run=lambda p: None, typed_only=True)
 
 
 def test_a_typed_button_without_the_typed_registration_does_nothing() -> None:
