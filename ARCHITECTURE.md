@@ -522,7 +522,13 @@ installs exempted through `exclude-newer-package`, so a release locks the same d
   `infra/setup.sh` for the one-time GCP setup. The provider's condition admits only the app repo's
   `deploy.yml` runs on `main` (`repository_id`, `repository`, `ref` and `workflow_ref`). When the provider
   already exists, setup.sh replaces only the app's clause through `infra/wif_condition.py` and keeps the other
-  repos' clauses, and stops without a change if a clause doesn't pin `assertion.repository` to one other repo.
+  repos' clauses, and stops without a change if a clause doesn't pin `assertion.repository` to one other repo
+  or names the app's repo in a string (a whole name: `bnairn/app-two` doesn't name `bnairn/app`). The
+  provider maps `attribute.workflow_ref=assertion.workflow_ref` (setup.sh adds it to an existing provider's
+  mapping, keeping the others), and the deployer's `roles/iam.workloadIdentityUser` binding is on
+  `attribute.workflow_ref/<repo>/.github/workflows/deploy.yml@refs/heads/main`, not on the repository, so another
+  provider in the shared `github` pool with a looser condition can't mint the deployer's token. setup.sh removes
+  the repository-wide binding earlier versions made.
 - `Dockerfile`, `.env.example`, `README.md`, `CLAUDE.md`, `.copier-answers.yml`.
 - `.env.op`: the keys of `.env.example`, each secret as `op://<op_vault>/<slug>/<VAR>`. `ARCHITECTURE.md` (a
   skeleton: modules, naip packages, data flow, deploy, tests) and `decisions/0001-template.md` (the template
@@ -543,8 +549,10 @@ block tags), `.env.op` with the same keys as `.env.example` and only `op://` ref
 `/health`, the coverage gate and the pinned gitleaks action. Nothing in this repo runs a whole `copier copy` (`uv lock` needs PyPI); the generated
 app's own CI covers that. For `deploy == cloudrun` it checks that the rendered `deploy.yml` grants no `id-token`
 at workflow level and that no job running `uv`, `ruff` or `pytest` holds it, unit-tests `infra/wif_condition.py`
-(kept, replaced and refused clauses), and runs the rendered `infra/setup.sh` against fake `gcloud`, `gh` and `git`
-for a new provider, an existing one with another repo's clause, a current one, and one it must refuse.
+(kept, replaced and refused clauses, whole-name repo matching, and the attribute mapping it adds or refuses), and
+runs the rendered `infra/setup.sh` against fake `gcloud`, `gh` and `git` for a new provider, an existing one with
+another repo's clause, a current one, one it must refuse, an existing app moved from the repository binding to the
+workflow binding, and a mapping it must refuse.
 
 ## Dashboards and uptime
 

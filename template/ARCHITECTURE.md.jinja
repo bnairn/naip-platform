@@ -42,7 +42,8 @@ kept out of logs and traces.
 auth from `{{ github_repo }}`. Secrets come from Secret Manager. Its `test` job runs the tests without
 `id-token`; only the `deploy` job, after them, can get a token, and the Workload Identity provider admits only
 `deploy.yml`'s runs on `main` (`infra/setup.sh`, which keeps other repos' clauses of an existing provider's
-condition through `infra/wif_condition.py`).
+condition through `infra/wif_condition.py`). The deployer service account is bound to that workflow too
+(`attribute.workflow_ref`, not the whole repository), so no other provider in the shared pool can use it.
 {% else %}None yet (`deploy: none`). Run it locally (see README.md). Describe where it runs here once it does.
 {% endif %}Locally, secrets come from 1Password through `.env.op` (`op run --env-file=.env.op -- ...`).
 
