@@ -574,8 +574,8 @@ workflow binding, and a mapping it must refuse.
   workload `n886b-twin`) and posts one `uptime` event per check to Grafana Cloud's OTLP logs gateway. Every
   dashboard workload has a check except `naip-control` and `swon`, which have no HTTP endpoint (swon is a
   poller on a VPS with its own dead-man heartbeat); `tests/test_uptime.py` keeps that list explicit. twin-mcp
-  scales to zero, so a cold start can fail a probe; the twin is on-demand in naip-control's `workloads.json`,
-  so the watchdog doesn't page on it. Two copies of the same checks send them (NP-0015):
+  scales to zero, so a cold start can fail a probe; it's an on-demand workload, so alerting doesn't page on
+  a failed probe there. Two copies of the same checks send them (NP-0015):
   - `scripts/uptime.py` (standard library only) from a systemd timer on the naip-agents VM every 5 minutes,
     `source = "vm"`. `deploy/vm/` has the units and Bryan's install steps; the token comes from 1Password via
     `op run`. Without `NAIP_EVENTS_TOKEN` it exits 2 and sends nothing; `--dry-run` probes without sending.
