@@ -87,11 +87,20 @@ if g iam workload-identity-pools providers describe "$PROVIDER_ID" --workload-id
      --location global >/dev/null 2>&1; then
   # Already there (an earlier run, or a provider shared with other repos via PROVIDER_ID). Replace only this
   # repo's clause of its condition and keep the other repos' clauses as written; stop if a clause can't be
-  # attributed to one other repo (infra/wif_condition.py).
+  # attributed to one other repo (infra/wif_condition.py). Add attribute.workflow_ref to its mapping if it
+  # lacks it, keeping the other mappings. Both are worked out before either is changed.
   current=$(g iam workload-identity-pools providers describe "$PROVIDER_ID" --workload-identity-pool github \
     --location global --format 'value(attributeCondition)')
   echo "provider ${PROVIDER_ID} exists; its attribute condition was: ${current}"
   merged=$(python3 -I "$(dirname "$0")/wif_condition.py" "$REPO" "$CONDITION" "$current")
+  current_mapping=$(g iam workload-identity-pools providers describe "$PROVIDER_ID" --workload-identity-pool github \
+    --location global --format 'json(attributeMapping)')
+  mapping=$(python3 -I "$(dirname "$0")/wif_condition.py" --mapping "$current_mapping")
+  if [ -n "$mapping" ]; then
+    echo "adding attribute.workflow_ref to its attribute mapping: ${mapping}"
+    g iam workload-identity-pools providers update-oidc "$PROVIDER_ID" --workload-identity-pool github \
+      --location global --attribute-mapping "$mapping" >/dev/null
+  fi
   if [ "$merged" != "$current" ]; then
     echo "setting it to: ${merged}"
     g iam workload-identity-pools providers update-oidc "$PROVIDER_ID" --workload-identity-pool github \
@@ -100,11 +109,24 @@ if g iam workload-identity-pools providers describe "$PROVIDER_ID" --workload-id
 else
   g iam workload-identity-pools providers create-oidc "$PROVIDER_ID" \
     --workload-identity-pool github --location global --issuer-uri https://token.actions.githubusercontent.com \
-    --attribute-mapping "google.subject=assertion.sub,attribute.repository=assertion.repository,attribute.ref=assertion.ref" \
+    --attribute-mapping "google.subject=assertion.sub,attribute.repository=assertion.repository,\
+attribute.ref=assertion.ref,attribute.workflow_ref=assertion.workflow_ref" \
     --attribute-condition "$CONDITION"
 fi
+# The deployer is bound to deploy.yml on main through the workflow_ref attribute, not to the whole repo. The pool
+# is shared: a binding on attribute.repository would let any provider in it that maps the repository with a
+# looser condition (one made before this setup, or by hand) mint the deployer's token from any workflow or
+# branch. A provider that doesn't map workflow_ref can't match this member at all.
 g iam service-accounts add-iam-policy-binding "$DEPLOY_SA" --role roles/iam.workloadIdentityUser \
-  --member "principalSet://iam.googleapis.com/${POOL}/attribute.repository/${REPO}" >/dev/null
+  --member "principalSet://iam.googleapis.com/${POOL}/attribute.workflow_ref/${DEPLOY_WORKFLOW}" >/dev/null
+# Drop the repository-wide binding earlier versions of this script made (absent on a new setup).
+REPO_MEMBER="principalSet://iam.googleapis.com/${POOL}/attribute.repository/${REPO}"
+case "$(g iam service-accounts get-iam-policy "$DEPLOY_SA" --format json)" in
+  *"\"${REPO_MEMBER}\""*)
+    echo "removing the repository-wide binding ${REPO_MEMBER}"
+    g iam service-accounts remove-iam-policy-binding "$DEPLOY_SA" --role roles/iam.workloadIdentityUser \
+      --member "$REPO_MEMBER" >/dev/null ;;
+esac
 g artifacts repositories add-iam-policy-binding "$APP" --location "$REGION" --member "serviceAccount:$DEPLOY_SA" \
   --role roles/artifactregistry.writer >/dev/null
 g run services add-iam-policy-binding "$APP" --region "$REGION" --member "serviceAccount:$DEPLOY_SA" \

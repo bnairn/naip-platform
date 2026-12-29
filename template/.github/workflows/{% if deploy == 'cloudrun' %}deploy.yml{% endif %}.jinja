@@ -4,7 +4,7 @@
 #
 # The test job runs the repo's code (its tests and dependencies) and can only read the repo. The deploy job runs
 # after it passes and is the only job that can mint an OIDC token. The provider admits only this workflow's runs
-# on main (infra/setup.sh). The deploy job runs no repo code on the runner: docker build runs inside the build
+# on main, and the deployer is bound to this workflow on main (infra/setup.sh). The deploy job runs no repo code on the runner: docker build runs inside the build
 # container, and the Dockerfile copies named paths only, so the credentials file auth writes never reaches the image.
 name: deploy
 on:

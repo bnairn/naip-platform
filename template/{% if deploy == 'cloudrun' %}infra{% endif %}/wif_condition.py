@@ -8,13 +8,25 @@ from this repo, and the provider still admits only this repo's deploy.yml runs o
 
     python3 -I wif_condition.py <repo> <our clause> <current condition>
 
-prints the condition to set. Notes on what it kept go to stderr. Standard library only.
+prints the condition to set. Notes on what it kept go to stderr.
+
+The deploy service account is bound to `attribute.workflow_ref`, not to `attribute.repository`, so a looser
+provider in the same pool can't mint its token. That needs the provider to map the attribute:
+
+    python3 -I wif_condition.py --mapping <current attributeMapping as JSON>
+
+prints the `--attribute-mapping` value to set (the current mappings plus ours), or nothing when the provider
+already maps it. Standard library only.
 """
 
+import json
 import re
 import sys
 
 PIN = re.compile(r"""^assertion\.repository\s*==\s*(?:'([^'\\]*)'|"([^"\\]*)")$""")
+# GitHub owner and repo names use only these characters, so another one ends a repo name in a string literal.
+NAME_CHAR = r"[A-Za-z0-9_.-]"
+WORKFLOW_ATTRIBUTE, WORKFLOW_CLAIM = "attribute.workflow_ref", "assertion.workflow_ref"
 
 
 class ConditionError(ValueError):
@@ -47,6 +59,34 @@ def _scan(expr: str):
         raise ConditionError("unterminated string")
     if depth:
         raise ConditionError("unbalanced parentheses")
+
+
+def literals(expr: str) -> list[str]:
+    """The raw text of each string literal in `expr`, escape sequences left as written."""
+    found, quote, start, i = [], "", 0, 0
+    while i < len(expr):
+        c = expr[i]
+        if quote:
+            if c == "\\":
+                i += 2
+                continue
+            if c == quote:
+                found.append(expr[start:i])
+                quote = ""
+        elif c in "'\"":
+            quote, start = c, i + 1
+        i += 1
+    if quote:
+        raise ConditionError("unterminated string")
+    return found
+
+
+def names_repo(repo: str, clause: str) -> bool:
+    """Whether a string literal in `clause` names `repo` as a whole name: `'bnairn/app'` or
+    `'bnairn/app/.github/...'` does, `'bnairn/app-two'` doesn't. An escape sequence counts as naming it, since
+    it could spell the name in a way this can't read."""
+    whole = re.compile(rf"(?<!{NAME_CHAR}){re.escape(repo)}(?!{NAME_CHAR})", re.IGNORECASE)
+    return any("\\" in text or whole.search(text) for text in literals(clause))
 
 
 def split_top(expr: str, op: str) -> list[str]:
@@ -100,7 +140,7 @@ def merge(repo: str, ours: str, current: str) -> tuple[str, list[str]]:
             repos = pinned_repos(body)
             if repos == {repo}:
                 continue  # this repo's own clause: replaced by ours
-            if len(repos) == 1 and repo not in body:
+            if len(repos) == 1 and not names_repo(repo, body):
                 kept.append(body)
                 continue
             raise ConditionError(f"can't tell whose this clause is (it must pin assertion.repository to one "
@@ -110,9 +150,41 @@ def merge(repo: str, ours: str, current: str) -> tuple[str, list[str]]:
     return " || ".join(f"({c})" for c in [ours, *kept]), kept
 
 
+def merge_mapping(current: str) -> str:
+    """The `--attribute-mapping` value that adds `attribute.workflow_ref=assertion.workflow_ref` to the
+    provider's current mappings (gcloud's `json(attributeMapping)` output), or "" when it's already there.
+    `update-oidc --attribute-mapping` replaces the whole map, so every current mapping is kept as written.
+    Adding an attribute admits no new token: only the condition decides that."""
+    data = json.loads(current) if current.strip() else {}
+    if isinstance(data, dict) and isinstance(data.get("attributeMapping"), dict):
+        data = data["attributeMapping"]
+    if not isinstance(data, dict) or not all(isinstance(v, str) for v in data.values()):
+        raise ConditionError(f"unexpected attribute mapping: {current.strip()}")
+    if data.get(WORKFLOW_ATTRIBUTE) == WORKFLOW_CLAIM:
+        return ""
+    if WORKFLOW_ATTRIBUTE in data:
+        raise ConditionError(f"{WORKFLOW_ATTRIBUTE} is mapped to {data[WORKFLOW_ATTRIBUTE]}, not {WORKFLOW_CLAIM}; "
+                             f"the deployer's binding relies on it")
+    mapping = {**data, WORKFLOW_ATTRIBUTE: WORKFLOW_CLAIM}
+    # gcloud splits the flag's value on commas; a mapping with one can't be passed back as written.
+    if any("," in k or "," in v or "=" in k for k, v in mapping.items()):
+        raise ConditionError(f"a mapping has a comma, so it can't be kept as written: {current.strip()}")
+    return ",".join(f"{k}={v}" for k, v in mapping.items())
+
+
 def main(argv: list[str]) -> int:
+    if len(argv) == 3 and argv[1] == "--mapping":
+        try:
+            print(merge_mapping(argv[2]))
+        except (ConditionError, json.JSONDecodeError) as e:
+            print(f"ERROR: the provider's attribute mapping: {e}", file=sys.stderr)
+            print("Not changing it. Add attribute.workflow_ref=assertion.workflow_ref to the provider by hand.",
+                  file=sys.stderr)
+            return 1
+        return 0
     if len(argv) != 4:
-        print("usage: wif_condition.py <repo> <our clause> <current condition>", file=sys.stderr)
+        print("usage: wif_condition.py <repo> <our clause> <current condition>\n"
+              "       wif_condition.py --mapping <current attribute mapping as JSON>", file=sys.stderr)
         return 2
     repo, ours, current = argv[1:]
     try:

@@ -11,6 +11,7 @@ from __future__ import annotations
 import importlib
 import importlib.util
 import itertools
+import json
 import os
 import re
 import subprocess
@@ -351,14 +352,80 @@ def test_wif_condition_refuses_what_it_cant_attribute(current):
     assert wif.main(["wif_condition.py", "bnairn/test-app", OUR_CLAUSE, current]) == 1
 
 
+def test_wif_condition_matches_repo_names_whole():
+    """A repo whose name starts with this one's is another repo: its clause is kept (naip-platform#151)."""
+    wif = _wif_condition()
+    ours = OUR_CLAUSE.replace("bnairn/test-app", "bnairn/app").replace("'42'", "'7'")
+    two = ("assertion.repository == 'bnairn/app-two' && assertion.ref == 'refs/heads/main' "
+           "&& assertion.workflow_ref == 'bnairn/app-two/.github/workflows/deploy.yml@refs/heads/main'")
+    assert wif.merge("bnairn/app", ours, two) == (f"({ours}) || ({two})", [two])
+    for other in ("bnairn/app.github", "bnairn/apps", "xbnairn/app", "bnairn/app_2"):
+        clause = f"assertion.repository == '{other}' && assertion.ref == 'refs/heads/main'"
+        assert wif.merge("bnairn/app", ours, clause)[1] == [clause], other
+    # And the other way round: bnairn/app-two's setup keeps bnairn/app's clause.
+    assert wif.merge("bnairn/app-two", two, ours)[1] == [ours]
+
+
+@pytest.mark.parametrize("named", [
+    "assertion.workflow_ref == 'bnairn/app/.github/workflows/deploy.yml@refs/heads/main'",
+    "assertion.workflow_ref.startsWith(\"bnairn/app/\")",
+    "assertion.sub.contains('repo:bnairn/app:')",
+    "assertion.workflow_ref.startsWith('BNAIRN/App/')",
+    "assertion.workflow_ref.startsWith('bnairn\\x2fapp/')",  # an escape could spell the name
+])
+def test_wif_condition_refuses_another_repos_clause_naming_this_one(named):
+    wif = _wif_condition()
+    clause = f"assertion.repository == 'bnairn/app-two' && {named}"
+    assert wif.names_repo("bnairn/app", clause)
+    with pytest.raises(wif.ConditionError, match="can't tell whose"):
+        wif.merge("bnairn/app", OUR_CLAUSE, clause)
+
+
+def test_wif_mapping_adds_workflow_ref_and_keeps_the_rest():
+    wif = _wif_condition()
+    assert wif.merge_mapping(OLD_MAPPING) == ("google.subject=assertion.sub,attribute.repository=assertion.repository,"
+                                              "attribute.ref=assertion.ref,attribute.workflow_ref=assertion.workflow_ref")
+    custom = json.dumps({"attributeMapping": {"google.subject": "assertion.sub",
+                                              "attribute.actor": "assertion.actor"}})
+    assert wif.merge_mapping(custom) == ("google.subject=assertion.sub,attribute.actor=assertion.actor,"
+                                         "attribute.workflow_ref=assertion.workflow_ref")
+    assert wif.merge_mapping(CURRENT_MAPPING) == ""
+    assert wif.merge_mapping(json.dumps(json.loads(CURRENT_MAPPING)["attributeMapping"])) == ""  # bare map
+    assert wif.main(["wif_condition.py", "--mapping", CURRENT_MAPPING]) == 0
+
+
+@pytest.mark.parametrize("mapping", [
+    json.dumps({"attributeMapping": {"google.subject": "assertion.sub",
+                                     "attribute.workflow_ref": "assertion.job_workflow_ref"}}),  # mapped elsewhere
+    json.dumps({"attributeMapping": {"google.subject": "assertion.sub",
+                                     "attribute.x": "assertion.a + ',' + assertion.b"}}),       # a comma
+    json.dumps({"attributeMapping": ["google.subject"]}),
+    json.dumps(["google.subject"]),
+    "not json",
+])
+def test_wif_mapping_refuses_what_it_cant_keep(mapping):
+    wif = _wif_condition()
+    assert wif.main(["wif_condition.py", "--mapping", mapping]) == 1
+
+
 FAKE_GCLOUD = """#!/usr/bin/env bash
 printf '%s\\n' "$*" >> "$FAKE_LOG"
 case "$*" in
   *"projects describe"*) echo 123 ;;
   *"providers describe"*attributeCondition*) printf '%s\\n' "$FAKE_CONDITION" ;;
+  *"providers describe"*attributeMapping*) printf '%s\\n' "$FAKE_MAPPING" ;;
   *"providers describe"*) [ -n "$FAKE_PROVIDER_EXISTS" ] || exit 1 ;;
+  *"service-accounts get-iam-policy"*) printf '%s\\n' "$FAKE_POLICY" ;;
 esac
 """
+POOL = "projects/123/locations/global/workloadIdentityPools/github"
+WORKFLOW_MEMBER = f"principalSet://iam.googleapis.com/{POOL}/attribute.workflow_ref/{DEPLOY_WORKFLOW}"
+REPO_MEMBER = f"principalSet://iam.googleapis.com/{POOL}/attribute.repository/bnairn/test-app"
+OLD_MAPPING = json.dumps({"attributeMapping": {"google.subject": "assertion.sub",
+                                               "attribute.repository": "assertion.repository",
+                                               "attribute.ref": "assertion.ref"}})
+CURRENT_MAPPING = json.dumps({"attributeMapping": {**json.loads(OLD_MAPPING)["attributeMapping"],
+                                                   "attribute.workflow_ref": "assertion.workflow_ref"}})
 FAKE_GH = """#!/usr/bin/env bash
 printf 'gh %s\\n' "$*" >> "$FAKE_LOG"
 case "$*" in
@@ -368,8 +435,11 @@ esac
 FAKE_GIT = "#!/usr/bin/env bash\necho abc1234\n"
 
 
-def _run_setup(tmp_path: Path, condition: str | None) -> tuple[subprocess.CompletedProcess, list[str]]:
-    """Run the rendered infra/setup.sh with fake gcloud, gh and git; return the run and the commands it called."""
+def _run_setup(tmp_path: Path, condition: str | None, mapping: str = CURRENT_MAPPING,
+               policy: str = "{}") -> tuple[subprocess.CompletedProcess, list[str]]:
+    """Run the rendered infra/setup.sh with fake gcloud, gh and git; return the run and the commands it called.
+    `condition` None means no provider yet; `mapping` and `policy` are what gcloud reports for an existing
+    provider's attribute mapping and the deployer's IAM policy."""
     app = tmp_path / "app"
     _render_app(_answers("work", "test_app"), app)
     bin_dir = tmp_path / "bin"
@@ -379,7 +449,8 @@ def _run_setup(tmp_path: Path, condition: str | None) -> tuple[subprocess.Comple
         (bin_dir / name).chmod(0o755)
     log = tmp_path / "calls.log"
     env = {"PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}", "FAKE_LOG": str(log),
-           "FAKE_PROVIDER_EXISTS": "" if condition is None else "1", "FAKE_CONDITION": condition or ""}
+           "FAKE_PROVIDER_EXISTS": "" if condition is None else "1", "FAKE_CONDITION": condition or "",
+           "FAKE_MAPPING": mapping, "FAKE_POLICY": policy}
     proc = subprocess.run(["bash", "infra/setup.sh"], check=False, cwd=app, env=env, capture_output=True, text=True,
                           timeout=60)
     return proc, log.read_text(encoding="utf-8").splitlines() if log.exists() else []
@@ -421,5 +492,63 @@ def test_setup_sh_stops_on_a_clause_it_cant_attribute(tmp_path):
     proc, calls = _run_setup(tmp_path, f"({OTHER_CLAUSE}) || assertion.repository_owner == 'bnairn'")
     assert proc.returncode != 0
     assert "can't tell whose this clause is" in proc.stderr
+    assert not _calls(calls, "update-oidc") and not _calls(calls, "create-oidc")
+    assert not any("workloadIdentityUser" in c for c in calls)
+
+
+def _bindings(calls: list[str], verb: str) -> list[str]:
+    """The members of the deployer's workloadIdentityUser bindings that setup.sh added or removed."""
+    return [c.split("--member ", 1)[1].split()[0] for c in calls
+            if f"service-accounts {verb}-iam-policy-binding" in c and "workloadIdentityUser" in c]
+
+
+def test_setup_sh_binds_the_deployer_to_the_deploy_workflow(tmp_path):
+    """The binding itself carries the workflow pin, so a looser provider in the shared pool can't use it."""
+    _render_app(_answers("work", "test_app"), tmp_path)
+    setup = (tmp_path / "infra/setup.sh").read_text(encoding="utf-8")
+    assert '/attribute.workflow_ref/${DEPLOY_WORKFLOW}" >/dev/null' in setup
+    # Every add-iam-policy-binding that grants workloadIdentityUser binds the workflow_ref member.
+    grants = re.findall(r"add-iam-policy-binding \"\$DEPLOY_SA\" --role roles/iam\.workloadIdentityUser \\\n"
+                        r"\s+--member \"([^\"]+)\"", setup)
+    assert grants == ["principalSet://iam.googleapis.com/${POOL}/attribute.workflow_ref/${DEPLOY_WORKFLOW}"]
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="runs bash")
+def test_setup_sh_new_provider_maps_workflow_ref_and_binds_it(tmp_path):
+    proc, calls = _run_setup(tmp_path, None)
+    assert proc.returncode == 0, proc.stderr
+    (create,) = _calls(calls, "create-oidc")
+    assert ("--attribute-mapping google.subject=assertion.sub,attribute.repository=assertion.repository,"
+            "attribute.ref=assertion.ref,attribute.workflow_ref=assertion.workflow_ref ") in create
+    assert _bindings(calls, "add") == [WORKFLOW_MEMBER]
+    assert _bindings(calls, "remove") == []
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="runs bash")
+def test_setup_sh_moves_an_existing_app_to_the_workflow_binding(tmp_path):
+    """An app set up before this: the provider gains the attribute and the repository-wide binding goes."""
+    policy = json.dumps({"bindings": [{"role": "roles/iam.workloadIdentityUser", "members": [REPO_MEMBER]}]})
+    proc, calls = _run_setup(tmp_path, f"({OUR_CLAUSE}) || ({OTHER_CLAUSE})", mapping=OLD_MAPPING, policy=policy)
+    assert proc.returncode == 0, proc.stderr
+    (update,) = _calls(calls, "update-oidc")
+    assert update.endswith("--attribute-mapping google.subject=assertion.sub,attribute.repository=assertion.repository,"
+                           "attribute.ref=assertion.ref,attribute.workflow_ref=assertion.workflow_ref")
+    assert _bindings(calls, "add") == [WORKFLOW_MEMBER]
+    assert _bindings(calls, "remove") == [REPO_MEMBER]
+    # The new binding is in place before the old one is removed.
+    adds = [i for i, c in enumerate(calls) if "add-iam-policy-binding" in c and "workloadIdentityUser" in c]
+    removes = [i for i, c in enumerate(calls) if "remove-iam-policy-binding" in c]
+    assert adds[0] < removes[0]
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="runs bash")
+def test_setup_sh_stops_on_a_mapping_it_cant_keep(tmp_path):
+    mapping = json.dumps({"attributeMapping": {"google.subject": "assertion.sub",
+                                               "attribute.workflow_ref": "assertion.job_workflow_ref"}})
+    old = "assertion.repository=='bnairn/test-app' && assertion.ref=='refs/heads/main'"
+    proc, calls = _run_setup(tmp_path, old, mapping=mapping)
+    assert proc.returncode != 0
+    assert "attribute mapping" in proc.stderr
+    # Nothing changed: not the condition either, though it needed an update.
     assert not _calls(calls, "update-oidc") and not _calls(calls, "create-oidc")
     assert not any("workloadIdentityUser" in c for c in calls)
