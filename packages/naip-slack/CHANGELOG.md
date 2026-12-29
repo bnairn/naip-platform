@@ -1,5 +1,12 @@
 # naip-slack changelog
 
+## Unreleased
+- `bind_approvals(..., typed_only=True)` (with `typed_confirm`): the one-click Approve action isn't registered, so a
+  plain Approve button approves nothing and every approval must be typed. `typed_only=True` without
+  `typed_confirm` raises `ValueError`. The default (`False`) behaves as before.
+- Cutting a long description or outcome note to 3,000 characters keeps a complete `&amp;`, `&lt;` or `&gt;` at
+  the end; only an incomplete entity is removed. 0.1.0 dropped a complete one too.
+
 ## 0.1.0 (2026-12-24)
 - New package (#148, PRD #146): Slack interactive requests. Depends on `naip-agent-kit>=0.4.0,<0.5` and
   `naip-obs>=0.6.0`; the `[starlette]` extra adds Starlette for the route. No `slack_sdk` or `slack_bolt`.

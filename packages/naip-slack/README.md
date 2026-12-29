@@ -103,6 +103,11 @@ To put Approve behind it: `approval_blocks(pending, typed_confirm="APPROVE")` an
 submission, `on_decide(approval_id, submitting_user)` runs before `decide()`, with the id from the modal's
 `private_metadata`. Without the `bind_approvals` registration the typed button does nothing.
 
+`bind_approvals(..., typed_confirm="APPROVE")` still registers the one-click Approve, so a message posted with
+plain `approval_blocks(pending)` can be approved with a click. Add `typed_only=True` to make every approval typed:
+the one-click Approve isn't registered, and a click on it gets the router's unknown-action reply (200) and
+approves nothing. Reject stays one click. `typed_only=True` without `typed_confirm` raises `ValueError`.
+
 ## Slack calls and timeouts
 
 `WebApi(token, timeout=10.0)` posts JSON to the Web API with urllib; its `repr` hides the token. Calls after the

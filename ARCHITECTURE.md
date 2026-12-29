@@ -379,7 +379,8 @@ both), so a Slack route imports fast. It reads no environment variables: apps pa
 - `approvals.py`: `approval_blocks` (escaped description cut to 3,000 characters; button `value` = `pending.id`)
   and `bind_approvals` (after the ack: `on_decide(approval_id, user_id)`, then `Approvals.decide()`, then one
   `chat.update`; `on_decide` raising means no `decide()`). Only the button `value`, or a typed confirmation's
-  `private_metadata`, is read.
+  `private_metadata`, is read. `typed_only=True` (needs `typed_confirm`) leaves the one-click Approve
+  unregistered. A cut never leaves half an HTML entity and keeps a complete one.
 - `api.py`: `SlackApi` (protocol, `call(method, payload, timeout=)`), `WebApi` (urllib, default timeout 10 s,
   `repr` without the token), `SlackApiError` (`"<method>: <code>"`, no response body, raised `from None`).
 - `starlette.py`: `interactive_endpoint(slack)` reads the body up to `max_body_bytes` on the loop and runs

@@ -48,8 +48,9 @@ def _cut(text: str, limit: int) -> str:
     if len(text) <= limit:
         return text
     cut = text[: limit - 1]
-    if "&" in cut[-5:]:   # don't leave half an entity (&amp; &lt; &gt;)
-        cut = cut[: cut.rfind("&")]
+    amp = cut.rfind("&")
+    if amp > len(cut) - 5 and ";" not in cut[amp:]:   # don't leave half an entity (&amp; &lt; &gt;)
+        cut = cut[:amp]
     return cut + "…"
 
 
@@ -87,7 +88,7 @@ def bind_approvals(interactions: SlackInteractions, approvals: Approvals, *, run
                    on_decide: Callable[[str, str], None] | None = None,
                    outcome_text: Callable[[dict], str] | None = None,
                    typed_confirm: str | None = None, typed_title: str = "Approve",
-                   typed_prompt: str | None = None) -> None:
+                   typed_prompt: str | None = None, typed_only: bool = False) -> None:
     """Register the Approve and Reject buttons of `approval_blocks`.
 
     After the ack: `on_decide(approval_id, user_id)` (the app records the decider), then
@@ -97,7 +98,13 @@ def bind_approvals(interactions: SlackInteractions, approvals: Approvals, *, run
 
     `typed_confirm`: a phrase. Registers the typed Approve path (`approval_blocks(..., typed_confirm=...)`): the
     same steps run after a correct submission, with the submitting user and the approval id from the modal's
-    `private_metadata`."""
+    `private_metadata`.
+
+    `typed_only=True` (needs `typed_confirm`): the one-click Approve (`APPROVE_ACTION`) isn't registered, so a plain
+    Approve button from `approval_blocks(pending)` gets the router's unknown-action reply and approves nothing."""
+    if typed_only and not typed_confirm:
+        raise ValueError("typed_only needs typed_confirm")
+
     def decide(approval_id: str, decision: Literal["approve", "reject"], user_id: str,
                channel_id: str | None, message_ts: str | None, action_id: str) -> None:
         result = _decide(approvals, approval_id, decision, user_id, run, on_decide, action_id)
@@ -109,7 +116,8 @@ def bind_approvals(interactions: SlackInteractions, approvals: Approvals, *, run
             return None, lambda: decide(i.value, decision, i.user_id, i.channel_id, i.message_ts, action_id)
         return request
 
-    interactions.register(APPROVE_ACTION, clicked("approve", APPROVE_ACTION))
+    if not typed_only:
+        interactions.register(APPROVE_ACTION, clicked("approve", APPROVE_ACTION))
     interactions.register(REJECT_ACTION, clicked("reject", REJECT_ACTION))
     if typed_confirm:
         def confirmed(i: Interaction) -> None:
