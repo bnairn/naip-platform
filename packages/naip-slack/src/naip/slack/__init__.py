@@ -20,4 +20,4 @@ from naip.slack.signature import verify_request
 __all__ = ["Interaction", "Reply", "SlackApi", "SlackApiError", "SlackInteractions", "WebApi", "confirm_button",
            "confirm_context", "start_daemon_thread", "typed_confirm", "verify_request"]
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"

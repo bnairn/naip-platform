@@ -5,7 +5,7 @@ allowed user), work before and after the ack, a typed confirmation for dangerous
 buttons bound to naip-agent-kit's `Approvals`. Design: [`docs/prd/146-naip-slack.md`](../../docs/prd/146-naip-slack.md).
 
 ```bash
-uv add "naip-slack[starlette]>=0.1.0,<0.2"     # [starlette] for the route; FastAPI apps use it too
+uv add "naip-slack[starlette]>=0.2.0,<0.3"     # [starlette] for the route; FastAPI apps use it too
 ```
 
 No `slack_sdk` or `slack_bolt`: HMAC, form parsing, HTTP and threads are standard library.
