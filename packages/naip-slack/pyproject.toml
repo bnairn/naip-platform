@@ -1,6 +1,6 @@
 [project]
 name = "naip-slack"
-version = "0.1.0"
+version = "0.2.0"
 description = "Slack interactive requests for Nairn AI Projects apps: a signature check, an allowed-user check, work before and after the ack, typed confirmations and Approve/Reject bound to naip-agent-kit's Approvals"
 requires-python = ">=3.11"
 readme = "README.md"

@@ -15,7 +15,7 @@ versioned packages. New packages are specified in issues labelled `enhancement`.
 | [`naip-kg-schema`](packages/naip-kg-schema) | Neo4j schema as code: declared constraints and indexes with drift checks and a duplicate preflight, versioned migrations recorded in the graph, a CLI | 0.1.0 |
 | [`naip-agent-kit`](packages/naip-agent-kit) | One tool loop on naip-llm for both backends, a tool registry with argument validation, an approval gate that fails closed | 0.4.0 |
 | [`naip-embeddings`](packages/naip-embeddings) | One embedding client: OpenAI (or compatible) and Voyage, batching, truncation, failure isolation, a text-free cache, cost as `llm` events | 0.2.0 |
-| [`naip-slack`](packages/naip-slack) | Slack interactive requests: a signature and allowed-user check, work before and after the ack, typed confirmations, Approve/Reject bound to naip-agent-kit's `Approvals` | 0.1.0 |
+| [`naip-slack`](packages/naip-slack) | Slack interactive requests: a signature and allowed-user check, work before and after the ack, typed confirmations, Approve/Reject bound to naip-agent-kit's `Approvals` | 0.2.0 |
 
 ## Install in an app
 
@@ -29,7 +29,7 @@ naip-cost>=0.3.2,<0.4
 naip-agent-kit>=0.4.0,<0.5
 naip-kg-schema>=0.1.0,<0.2   # only in an app that owns a Neo4j schema
 naip-embeddings[openai]>=0.2.0,<0.3   # only in an app that embeds text ([voyage] for Voyage)
-naip-slack[starlette]>=0.1.0,<0.2     # only in an app that takes Slack button clicks
+naip-slack[starlette]>=0.2.0,<0.3     # only in an app that takes Slack button clicks
 ```
 
 With uv's `exclude-newer` cooldown (NP-0004), exempt the naip packages so a release locks the same day:
@@ -135,7 +135,7 @@ naip-neo4j>=0.1.1,<0.2
 naip-kg-schema>=0.1.0,<0.2
 naip-agent-kit>=0.4.0,<0.5
 naip-embeddings[openai]>=0.2.0,<0.3
-naip-slack[starlette]>=0.1.0,<0.2
+naip-slack[starlette]>=0.2.0,<0.3
 ```
 
 List only what the app imports: PyPI brings in the naip packages these depend on (naip-config, for most).

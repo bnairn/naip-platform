@@ -1,6 +1,6 @@
 # naip-slack changelog
 
-## Unreleased
+## 0.2.0 (2026-12-29)
 - `bind_approvals(..., typed_only=True)` (with `typed_confirm`): the one-click Approve action isn't registered, so a
   plain Approve button approves nothing and every approval must be typed. `typed_only=True` without
   `typed_confirm` raises `ValueError`. The default (`False`) behaves as before.
