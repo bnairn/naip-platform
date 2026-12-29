@@ -325,3 +325,35 @@ def test_from_env_defaults_to_console_and_memory(monkeypatch: pytest.MonkeyPatch
     monkeypatch.setenv("NAIP_ALERT_QUIET_HOURS", "evening")
     with pytest.raises(ValueError, match="quiet hours"):
         AlertManager.from_env()
+
+
+def test_send_emits_content_free_dashboard_events(monkeypatch: pytest.MonkeyPatch) -> None:
+    from opentelemetry.sdk._logs.export import InMemoryLogRecordExporter
+
+    from naip.obs import events
+    from naip.obs.settings import ObsSettings
+
+    monkeypatch.setattr(events, "_provider", None)
+    mem = InMemoryLogRecordExporter()
+    events.configure_events(ObsSettings.from_env("naip-invest"), exporter=mem)
+    memory = MemoryChannel()
+    mgr = AlertManager([memory])
+    mgr.send("disk", "Disk full", message=CANARY, severity="warning")
+    mgr.send("kill-switch-drawdown", "kill switch tripped", message=CANARY, severity="critical",
+             tags=("kill-switch",), cooldown=0)
+    events.flush()
+    recs = [dict((r.log_record if hasattr(r, "log_record") else r).attributes) for r in mem.get_finished_logs()]
+    by = {r["event"]: r for r in recs}
+    assert by["alert"]["name"] == "disk" and by["alert"]["status"] == "sent"
+    assert by["kill"]["name"] == "kill-switch-drawdown" and by["kill"]["kind"] == "kill"
+    blob = " ".join(str(v) for r in recs for v in r.values())
+    assert CANARY not in blob and "Disk full" not in blob and "kill switch tripped" not in blob
+    monkeypatch.setattr(events, "_provider", None)
+
+
+def test_send_without_obs_events_still_delivers(monkeypatch: pytest.MonkeyPatch) -> None:
+    from naip.obs import events
+
+    monkeypatch.setattr(events, "_provider", None)
+    memory = MemoryChannel()
+    assert AlertManager([memory]).send("disk", "Disk full").delivered

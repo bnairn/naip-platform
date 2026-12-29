@@ -334,7 +334,7 @@ def test_each_transition_emits_one_content_free_approval_event(monkeypatch):
     assert all(r["action"] == "slack.dm" for r in recs)
     assert [r.get("seconds_to_decision") for r in recs[5:]] == [30.0, 30.0, 30.0, 30.0, 30.0, 130.0]
     assert all(set(r) <= {"event", "action", "status", "seconds_to_decision", "workload", "component",
-                          "environment"} for r in recs)
+                          "environment", "ts"} for r in recs)
     assert not any(SENTINEL in str(v) for r in recs for v in r.values())
 
 

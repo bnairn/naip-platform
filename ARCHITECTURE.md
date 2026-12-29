@@ -9,8 +9,8 @@ installed on the naip-agents VM, the uptime timer in `deploy/vm/`. It holds:
 1. Eleven Python libraries (`packages/naip-*`) that the apps install from PyPI (NP-0017).
 2. A copier template (`template/`, `copier.yml`) for new apps.
 3. Release tooling (`scripts/release.py`, `releases/consumers.json`, `release.yml`, `propagate-pins.yml`).
-4. Grafana dashboards as code (`dashboards/build.py`) and an uptime check (`scripts/uptime.py` on the
-   naip-agents VM, with `uptime.yml` as a backstop).
+4. Grafana dashboards as code (`dashboards/build.py`: ecosystem, overview, workload detail) and an uptime
+   check (`scripts/uptime.py` on the naip-agents VM, with `uptime.yml` as a backstop).
 
 ```
                  app (companion/Ari, chief-of-staff, workgraph, n886b-digital-twin, swon, naip-invest,
@@ -21,7 +21,7 @@ installed on the naip-agents VM, the uptime timer in `deploy/vm/`. It holds:
       │            │  spans ─────────────► Langfuse (OTLP traces)
       └──► naip-cost  events ────────────► Grafana Cloud Loki (OTLP logs) ◄── scripts/uptime.py (VM, 5 min), uptime.yml
                                                  │
-                      dashboards/build.py ──► "naip: overview", "naip: workload detail"
+                      dashboards/build.py ──► "naip: ecosystem", "naip: overview", "naip: workload detail"
                       naip-control tools/outcomes.py reads the same events (H14–H16)
    naip-evals (CI only; optional naip-cost, naip-llm)
    naip-config (no naip deps): naip-obs, naip-llm, naip-alerts, naip-neo4j and naip-embeddings read the environment through it
@@ -111,13 +111,17 @@ Events are OTLP log records with body = the event name and these attributes. The
 filter on `event`, so these names and attributes are an interface: renaming one breaks `dashboards/build.py`
 and naip-control's `tools/outcomes.py`.
 
-| `event` | Emitted by | Attributes (besides `workload`, `component`, `environment`) |
+Every event also carries `ts` (unix seconds) so a dashboard can compute hours since the last successful run.
+
+| `event` | Emitted by | Attributes (besides `workload`, `component`, `environment`, `ts`) |
 |---|---|---|
 | `run` | `RunContext` exit | `name`, `status` (`ok`/`error`), `error_type`, `duration_s`, `trace_id` |
 | `llm` | `llm()` exit (and so every naip-llm attempt and every naip-embeddings request, which has `tokens_out=0`) | `purpose`, `name` (same value), `status`, `error_type`, `duration_s`, `trace_id`, `model`, `tokens_in`, `tokens_out`, `tokens_cache_read`, `tokens_cache_write`, `cost_usd` (the last five only after `record_usage()`) |
 | `tool` | `tool()` exit | `name`, `status`, `error_type`, `duration_s`, `trace_id` |
 | `http` | `record_request()` / `RequestEvents` | `route` (template, `other` when unmatched), `method`, `status_code`, `status` (`error` when ≥ 500), `duration_s`, `request_id` (from `RequestEvents`, or when passed to `record_request()`) |
 | `approval` | naip-agent-kit `Approvals.request()` / `decide()`, once per transition | `action`, `status` (`requested`, `refused`, `approved`, `rejected`, `executed`, `failed`, `expired`), `seconds_to_decision` (from the request to the decision; decisions and expiry only). Never the payload, the description or the user |
+| `alert` | `record_alert()`, and naip-alerts `send()` when naip-obs events are on | `name` (the alert key), `severity`, `status` (`sent`, `suppressed`, `delivery_failed`, …), `kind` (`alert`), `tags`. Never the title or the message |
+| `kill` | `record_kill()`, and naip-alerts `send()` when the alert is tagged `kill-switch` | `name`, `status`, `kind` (`kill`), `by` (when the app passed it), `tags`. Never amounts, symbols or user ids |
 | `uptime` | `scripts/uptime.py` and `.github/workflows/uptime.yml` (not the library) | `target`, `status` (`ok` when the HTTP code matches the expected one), `status_code` (`000` when no HTTP answer came back), `duration_s`, `source` (`vm` or `github`); `component = "uptime-check"`, `environment = "production"` |
 
 `step()` opens a span but emits no event. No package emits an `eval` event: `tools/outcomes.py` queries
@@ -557,11 +561,14 @@ workflow binding, and a mapping it must refuse.
 
 ## Dashboards and uptime
 
-- `dashboards/build.py` writes `dashboards/naip-overview.json` and `dashboards/naip-workload.json` from LogQL over
-  the events above (datasource `grafanacloud-logs`, selector `{service_namespace="naip"}`). The workload list is
-  hard-coded: `ari`, `chief-of-staff`, `workgraph`, `n886b-twin`, `swon`. Trace-id columns link to Langfuse. `--apply`
-  uploads them with `GRAFANA_URL` and `GRAFANA_SA_TOKEN`, loaded from `.env.op` (1Password references only);
-  the JSON files are committed.
+- `dashboards/build.py` writes `dashboards/naip-ecosystem.json`, `dashboards/naip-overview.json` and
+  `dashboards/naip-workload.json` from LogQL over the events above (datasource `grafanacloud-logs`, selector
+  `{service_namespace="naip"}`). The workload list is hard-coded: `ari`, `chief-of-staff`, `workgraph`,
+  `n886b-twin`, `naip-invest`, `naip-control`, `swon`. The ecosystem board is the one-screen view (runs,
+  failures by component, last successful run per job, LLM spend, kill-switch and alert events). Trace-id
+  columns link to Langfuse. `--apply` uploads them with `GRAFANA_URL` and `GRAFANA_SA_TOKEN`, loaded from
+  `.env.op` (1Password references only); the JSON files are committed. Import steps:
+  [dashboards/README.md](dashboards/README.md).
 - Uptime checks three endpoints (Ari's `/health`, the chief-of-staff service's `/ping`, and workgraph-mcp's
   `/mcp`, which should answer 401) and posts one `uptime` event per check to Grafana Cloud's OTLP logs gateway.
   Two copies of the same checks send them (NP-0015):

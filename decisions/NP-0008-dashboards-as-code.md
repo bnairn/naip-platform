@@ -5,11 +5,14 @@
 
 **Status:** Accepted. **Date:** 2026-12-11 (6c80a38, "Grafana dashboards as code, and 15-minute uptime checks as
 events"). n886b-twin was added to the workload list on 2026-12-13 (5aa64ac, d5547b5), and swon on 2026-12-14 (#28).
+The one-screen **naip: ecosystem** dashboard, and `naip-invest` / `naip-control` on the workload list, were added
+on 2026-12-29.
 
 **Decision.**
-- `dashboards/build.py` generates the two dashboards ("naip: overview", "naip: workload detail") as JSON from
-  Python, from LogQL over the naip-obs events. The generated JSON is committed; `--apply` uploads it with
-  `GRAFANA_URL` and `GRAFANA_SA_TOKEN`. The workload list is a constant in the script.
+- `dashboards/build.py` generates the dashboards ("naip: ecosystem", "naip: overview", "naip: workload detail")
+  as JSON from Python, from LogQL over the naip-obs events. The generated JSON is committed; `--apply` uploads
+  it with `GRAFANA_URL` and `GRAFANA_SA_TOKEN`. The workload list is a constant in the script. Import steps
+  are in `dashboards/README.md`.
 - `.github/workflows/uptime.yml` checks each workload's public endpoint on a 15-minute cron and posts the result
   as an `uptime` event to the same Grafana Cloud OTLP endpoint, so uptime sits on the same dashboards.
 

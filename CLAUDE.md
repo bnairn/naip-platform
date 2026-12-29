@@ -21,6 +21,7 @@ uv run --locked python scripts/verify.py   # release metadata: changelog heading
   Don't run it over the tree. Match the surrounding style in lines you change.
 - `python3 dashboards/build.py` regenerates `dashboards/*.json`; commit them with any change to
   `build.py`. `--apply` uploads to Grafana and needs Bryan's credentials: don't run it.
+  Import steps: `dashboards/README.md`.
 - `python3 scripts/release.py detect-releases` lists package versions that have no tag on origin yet.
   It is read-only. Don't run `cut-releases`.
 

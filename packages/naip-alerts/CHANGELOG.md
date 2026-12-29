@@ -1,5 +1,10 @@
 # naip-alerts changelog
 
+## Unreleased
+- `AlertManager.send()` emits one content-free `alert` event, or a `kill` event when the alert is tagged
+  `kill-switch`, if naip-obs is installed and events are on. The event carries the key, severity, status
+  and tags, never the title or the message. naip-obs stays optional: without it, send is unchanged.
+
 ## 0.2.0 (2026-12-15)
 - Published to PyPI (NP-0017), with package metadata: README, MIT license, source and changelog links.
 - `AlertManager.from_env()` and `HeartbeatClient.from_env()` read every variable through naip-config

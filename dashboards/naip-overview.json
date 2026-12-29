@@ -18,7 +18,7 @@
     "name": "workload",
     "label": "Workload",
     "type": "custom",
-    "query": "ari,chief-of-staff,workgraph,n886b-twin,swon",
+    "query": "ari,chief-of-staff,workgraph,n886b-twin,naip-invest,naip-control,swon",
     "options": [
      {
       "text": "ari",
@@ -41,6 +41,16 @@
       "selected": false
      },
      {
+      "text": "naip-invest",
+      "value": "naip-invest",
+      "selected": false
+     },
+     {
+      "text": "naip-control",
+      "value": "naip-control",
+      "selected": false
+     },
+     {
       "text": "swon",
       "value": "swon",
       "selected": false
@@ -48,7 +58,7 @@
     ],
     "multi": true,
     "includeAll": true,
-    "allValue": "ari|chief-of-staff|workgraph|n886b-twin|swon",
+    "allValue": "ari|chief-of-staff|workgraph|n886b-twin|naip-invest|naip-control|swon",
     "current": {
      "text": "All",
      "value": "$__all"
@@ -1136,6 +1146,12 @@
   }
  ],
  "links": [
+  {
+   "title": "Ecosystem",
+   "type": "link",
+   "url": "/d/naip-ecosystem/naip3a-ecosystem",
+   "keepTime": true
+  },
   {
    "title": "Workload detail",
    "type": "link",

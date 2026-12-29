@@ -152,6 +152,7 @@ def test_events_carry_run_llm_tool_and_http_without_content(monkeypatch):
     assert llm["workload"] == "chief-of-staff" and llm["component"] == "cos-prep"
     assert llm["model"] == "claude-sonnet-5-5" and llm["tokens_in"] == 1000 and llm["cost_usd"] > 0
     assert by["run"]["status"] == "ok" and by["run"]["name"] == "cos-prep"
+    assert by["run"]["duration_s"] >= 0 and isinstance(by["run"]["ts"], float)
     assert by["http"]["route"] == "/conversations/{id}"
     assert not any("SECRET" in str(v) for a in by.values() for v in a.values())
     monkeypatch.setattr(events, "_provider", None)
@@ -174,6 +175,26 @@ def test_failed_run_event_has_error_status(monkeypatch):
     events.flush()
     run = next(dict((r.log_record if hasattr(r, "log_record") else r).attributes) for r in mem.get_finished_logs())
     assert run["status"] == "error" and run["error_type"] == "ValueError"
+    monkeypatch.setattr(events, "_provider", None)
+
+
+def test_alert_and_kill_events_are_content_free(monkeypatch):
+    from opentelemetry.sdk._logs.export import InMemoryLogRecordExporter
+
+    from naip.obs import events
+    from naip.obs.settings import ObsSettings
+
+    monkeypatch.setattr(events, "_provider", None)
+    mem = InMemoryLogRecordExporter()
+    events.configure_events(ObsSettings.from_env("invest"), exporter=mem)
+    events.record_alert("disk", severity="warning", status="sent")
+    events.record_kill("trip", status="tripped", by="drawdown")
+    events.flush()
+    recs = [dict((r.log_record if hasattr(r, "log_record") else r).attributes) for r in mem.get_finished_logs()]
+    by = {r["event"]: r for r in recs}
+    assert by["alert"]["name"] == "disk" and by["alert"]["severity"] == "warning"
+    assert by["kill"]["name"] == "trip" and by["kill"]["by"] == "drawdown"
+    assert "title" not in by["alert"] and "message" not in by["alert"]
     monkeypatch.setattr(events, "_provider", None)
 
 

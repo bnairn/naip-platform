@@ -22,6 +22,10 @@ with HeartbeatClient.from_env().track():   # no-op until NAIP_HEARTBEAT_URL is s
 With no channel configured, `send` writes one line to stderr. A title is an operational label (a job
 name, a threshold). Put prompts, model output and user data nowhere in the alert.
 
+When naip-obs is installed and events are on, each `send` also emits one content-free `alert` event
+(or a `kill` event if the alert is tagged `kill-switch`) for the Grafana dashboards. The event carries
+the key, severity, status and tags, never the title or the message.
+
 ## ntfy
 
 `NAIP_ALERT_NTFY_URL` is the topic URL (`https://ntfy.sh/naip-ops`). `NAIP_ALERT_NTFY_TOKEN` is an
