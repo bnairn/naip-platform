@@ -45,11 +45,16 @@ class Check:
 
 
 # Keep in step with the `checks=` block in .github/workflows/uptime.yml (a test compares them).
+# `workload` is the dashboards' label (dashboards/build.py WORKLOADS). naip-invest's is the paper service, the
+# only one a workflow deploys; the twin's is twin-mcp, which scales to zero. swon has no check: it is a poller
+# on a VPS with no HTTP endpoint, watched by its own dead-man heartbeat instead.
 CHECKS = (
     Check("ari", "ari.nairn.us", "GET", "https://ari.nairn.us/health", 200),
     Check("chief-of-staff", "chief-of-staff service", "GET",
           "https://chief-of-staff-vmln4c22gq-uw.a.run.app/ping", 200),
     Check("workgraph", "workgraph-mcp service", "POST", "https://workgraph-mcp-413074094298.us-west1.run.app/mcp", 401),
+    Check("naip-invest", "naip-invest service", "GET", "https://naip-invest-199234669543.us-east1.run.app/ping", 200),
+    Check("n886b-twin", "twin-mcp service", "GET", "https://twin-mcp-413074094298.us-west1.run.app/health", 200),
 )
 
 

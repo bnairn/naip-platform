@@ -14,6 +14,7 @@ from pathlib import Path
 import pytest
 
 import scripts.uptime as up
+from dashboards import build
 from naip.alerts import _http
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -42,6 +43,18 @@ def workflow_attribute_keys() -> list[str]:
 
 def test_checks_match_the_workflow() -> None:
     assert [(c.workload, c.target, c.method, c.url, c.expect) for c in up.CHECKS] == workflow_checks()
+
+
+# Dashboard workloads with no HTTP endpoint to probe. naip-control is the loop itself (its own heartbeat);
+# swon is a poller on a VPS, watched by its dead-man heartbeat. Any other workload needs a check.
+UNPROBED = {"naip-control", "swon"}
+
+
+def test_every_probed_workload_is_a_dashboard_label_and_every_other_one_has_a_check() -> None:
+    probed = {c.workload for c in up.CHECKS}
+    assert probed <= set(build.WORKLOADS), "a check's workload isn't a dashboard label, so its probes count nowhere"
+    assert set(build.WORKLOADS) - UNPROBED == probed
+    assert len({c.target for c in up.CHECKS}) == len(up.CHECKS)
 
 
 def test_event_attributes_match_the_workflow() -> None:
