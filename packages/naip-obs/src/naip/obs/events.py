@@ -9,7 +9,8 @@ counter usually gets exported once and Prometheus-style `increase()` reads that 
 events is exact, and each event keeps its trace_id so a dashboard can link to the full trace.
 
 Every event has: event, workload (the app, e.g. "chief-of-staff"), component (the process, e.g.
-"cos-prep"), environment, and the fields listed on each helper below.
+"cos-prep"), environment, `ts` (unix seconds, for "last successful run" queries), and the fields
+listed on each helper below.
 """
 
 from __future__ import annotations
@@ -76,7 +77,7 @@ def emit(event: str, **fields: Any) -> None:
     if _provider is None:
         return
     try:
-        attrs = {**_base, "event": event}
+        attrs = {**_base, "event": event, "ts": round(time.time(), 3)}
         for k, v in fields.items():
             if v is None:
                 continue
@@ -93,3 +94,13 @@ def record_request(route: str, method: str, status_code: int, seconds: float, re
     """An HTTP request. Pass the route *template* (e.g. "/conversations/{id}"), never the raw path."""
     emit("http", route=route, method=method, status_code=int(status_code),
          status="error" if status_code >= 500 else "ok", duration_s=round(seconds, 4), request_id=request_id)
+
+
+def record_alert(name: str, *, severity: str = "info", status: str = "sent", kind: str = "alert") -> None:
+    """One alert outcome. `name` is the operational key, never the title or the message body."""
+    emit("alert", name=name, severity=severity, status=status, kind=kind)
+
+
+def record_kill(name: str, *, status: str = "tripped", by: str | None = None) -> None:
+    """One kill-switch transition. `name` and `by` are codes (e.g. trip / drawdown), never amounts or ids."""
+    emit("kill", name=name, status=status, by=by)

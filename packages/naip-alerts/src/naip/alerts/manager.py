@@ -274,6 +274,7 @@ class AlertManager:
             self.history.append(record)
         except Exception:  # noqa: BLE001 - a full disk must not fail a page that already went out
             log.warning("naip.alerts history append failed for %s", item.key)
+        _emit_dashboard_event(item, delivered=delivered, suppressed=suppressed, reason=reason)
         return SendResult(delivered=delivered, suppressed=suppressed, reason=reason,
                           suppressed_count=decision.count, record=record, results=tuple(results))
 
@@ -338,6 +339,24 @@ class AlertManager:
             service = env_str(names.NAIP_SERVICE) or env_str(names.NAIP_WORKLOAD) or env_str(names.K_SERVICE)
         return cls(channels, routes=routes, history=history, cooldown=cooldown, quiet_hours=quiet_hours,
                    service=service, clock=clock)
+
+
+def _emit_dashboard_event(item: Alert, *, delivered: bool, suppressed: bool, reason: str) -> None:
+    """One content-free `alert` or `kill` event when naip-obs events are on. Never raises."""
+    try:
+        from naip.obs.events import emit, enabled
+    except ImportError:
+        return
+    if not enabled():
+        return
+    try:
+        status = "sent" if delivered else ("suppressed" if suppressed else (reason or "failed"))
+        kind = "kill" if "kill-switch" in item.tags else "alert"
+        severity = item.severity.value if hasattr(item.severity, "value") else str(item.severity)
+        emit(kind, name=item.key, severity=severity, status=status, kind=kind,
+             tags=",".join(item.tags) if item.tags else None)
+    except Exception:
+        log.debug("naip.alerts dashboard event failed", exc_info=True)
 
 
 def _parse_created(value: str) -> datetime:

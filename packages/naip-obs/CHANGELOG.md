@@ -1,5 +1,11 @@
 # naip-obs changelog
 
+## Unreleased
+- Every event carries `ts` (unix seconds) so dashboards can compute hours since the last successful run.
+  Existing fields are unchanged.
+- `record_alert()` and `record_kill()` emit content-free `alert` and `kill` events (key, severity, status,
+  kind / by). Titles and message bodies stay off the event.
+
 ## 0.7.0 (2026-12-19)
 - Request correlation id. `RequestEvents` uses the request's `X-Request-ID` header when it is well-formed
   (1-128 characters from `A-Z a-z 0-9 . _ : -`) and otherwise generates a uuid4 hex. The id is the
