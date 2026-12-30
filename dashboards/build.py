@@ -7,7 +7,7 @@ Builds three dashboards from naip-obs events in Grafana Cloud Logs (Loki):
   naip-workload  - one workload: cost by model/purpose, jobs, LLM latency, routes, recent runs/errors
                    with links to the full trace in Langfuse
 
-    python dashboards/build.py            # writes dashboards/*.json
+    python dashboards/build.py            # writes dashboards/*.json and dashboards/alerts.json
     python dashboards/build.py --apply    # also uploads (needs GRAFANA_URL and GRAFANA_SA_TOKEN)
 """
 from __future__ import annotations
@@ -17,6 +17,11 @@ import os
 import sys
 import urllib.request
 from pathlib import Path
+
+try:
+    from dashboards import alerts
+except ImportError:  # `python3 dashboards/build.py` puts dashboards/ on sys.path, not the repo root
+    import alerts
 
 DS = {"type": "loki", "uid": "grafanacloud-logs"}
 SEL = '{service_namespace="naip"}'
@@ -441,6 +446,7 @@ def main() -> None:
     boards = [ecosystem(), overview(), workload()]
     for d in boards:
         (out / f"{d['uid']}.json").write_text(json.dumps(d, indent=1))
+    alerts.write(out)
     if "--apply" in sys.argv:
         url, tok = os.environ["GRAFANA_URL"].rstrip("/"), os.environ["GRAFANA_SA_TOKEN"]
         for d in boards:
@@ -450,6 +456,7 @@ def main() -> None:
                                                   "Content-Type": "application/json"})
             r = json.loads(urllib.request.urlopen(req, timeout=30).read())
             print(d["uid"], r.get("status"), url + r.get("url", ""))
+        alerts.apply(url, tok)
 
 
 if __name__ == "__main__":

@@ -6,7 +6,8 @@
 **Status:** Accepted. **Date:** 2026-12-11 (6c80a38, "Grafana dashboards as code, and 15-minute uptime checks as
 events"). n886b-twin was added to the workload list on 2026-12-13 (5aa64ac, d5547b5), and swon on 2026-12-14 (#28).
 The one-screen **naip: ecosystem** dashboard, and `naip-invest` / `naip-control` on the workload list, were added
-on 2026-12-29.
+on 2026-12-29. Grafana alert rules for naip-invest paper jobs, applied by the same `--apply`, are
+[NP-0020](NP-0020-naip-invest-job-alerts.md).
 
 **Decision.**
 - `dashboards/build.py` generates the dashboards ("naip: ecosystem", "naip: overview", "naip: workload detail")

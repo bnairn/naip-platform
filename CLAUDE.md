@@ -19,9 +19,10 @@ uv run --locked python scripts/verify.py   # release metadata: changelog heading
 
 - `ruff format` is not enforced: on 2026-12-13 it would rewrite 43 of 54 files, the READMEs included.
   Don't run it over the tree. Match the surrounding style in lines you change.
-- `python3 dashboards/build.py` regenerates `dashboards/*.json`; commit them with any change to
-  `build.py`. `--apply` uploads to Grafana and needs Bryan's credentials: don't run it.
-  Import steps: `dashboards/README.md`.
+- `python3 dashboards/build.py` regenerates `dashboards/*.json` and `dashboards/alerts.json`; commit
+  them with any change to `build.py` or `alerts.py`. `--apply` uploads dashboards and provisions the
+  naip-invest paper job alerts; it needs Bryan's credentials: don't run it.
+  Import and apply steps: `dashboards/README.md`.
 - `python3 scripts/release.py detect-releases` lists package versions that have no tag on origin yet.
   It is read-only. Don't run `cut-releases`.
 
@@ -34,7 +35,8 @@ uv run --locked python scripts/verify.py   # release metadata: changelog heading
   `template/CLAUDE.md.jinja` is the CLAUDE.md of the generated apps, not of this repo.
 - `scripts/release.py`, `releases/consumers.json`, `.github/workflows/release.yml` and
   `propagate-pins.yml`: tagging and downstream pin PRs (see `docs/RELEASING.md`). `tests/` covers these.
-- `dashboards/build.py`: Grafana dashboards as code. `scripts/uptime.py` + `deploy/vm/`: endpoint checks
+- `dashboards/build.py`: Grafana dashboards as code. `dashboards/alerts.py`: Grafana alert rules for
+  missed or failed naip-invest paper jobs, applied by the same `--apply`. `scripts/uptime.py` + `deploy/vm/`: endpoint checks
   from a timer on the naip-agents VM (installing it is Bryan's step); `.github/workflows/uptime.yml`: the same
   checks as a backstop. Change a check in both (`tests/test_uptime.py` compares them).
 - `docs/RELEASING.md`: the release process.

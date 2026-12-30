@@ -68,4 +68,8 @@ def test_dashboard_json_has_no_secrets_or_private_hosts():
         text = path.read_text()
         match = FORBIDDEN.search(text)
         assert match is None, f"{path.name} contains {match.group(0)!r}"
-        assert "grafanacloud-logs" in text
+        if path.name != "alerts.json":
+            assert "grafanacloud-logs" in text
+    alerts_json = DASH / "alerts.json"
+    if alerts_json.is_file():
+        assert "grafanacloud-logs" in alerts_json.read_text()
