@@ -5,7 +5,7 @@ history file is plain JSON a restarted container can read back.
 
 ``content_free`` defaults on. Channels then send the title, severity, service, key and tags, and
 history stores no message or metadata. Put counts and ids in the title; leave prompts, model output
-and user data out. ``click`` and ``actions`` are ntfy notification chrome, sent like the title.
+and user data out. ``click`` and ``actions`` are ntfy headers, sent only when ``content_free`` is off.
 """
 
 from __future__ import annotations
@@ -59,12 +59,14 @@ def _tags(value: Any) -> tuple[str, ...]:
 
 
 def _optional_header(value: Any, name: str) -> str | None:
-    """A single-line ntfy header value, or None when unset."""
+    """A single-line ntfy header value, or None when unset. CR/LF is rejected (header injection)."""
     if value is None:
         return None
     if not isinstance(value, str):
         raise TypeError(f"alert {name} must be a string")
-    cleaned = value.replace("\r", " ").replace("\n", " ").strip()
+    if "\r" in value or "\n" in value:
+        raise ValueError(f"alert {name} must not contain CR or LF")
+    cleaned = value.strip()
     return cleaned or None
 
 

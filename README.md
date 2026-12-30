@@ -274,7 +274,7 @@ with HeartbeatClient.from_env().track():         # no-op until NAIP_HEARTBEAT_UR
 still pages. `NAIP_ALERT_HISTORY_PATH` is append-only JSONL, so the log and the cooldown survive a
 container restart. A heartbeat endpoint that is down logs a warning and does not fail the job.
 `NtfyChannel` can send ntfy Click and Actions headers (`click=` / `actions=` on the channel, the alert,
-or `send()`). Details: [`packages/naip-alerts`](packages/naip-alerts).
+or `send()`) when `content_free` is off. Details: [`packages/naip-alerts`](packages/naip-alerts).
 
 ## New app from the template
 

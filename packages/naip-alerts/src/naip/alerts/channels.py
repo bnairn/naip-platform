@@ -12,7 +12,7 @@ import json
 import sys
 from collections.abc import Mapping, Sequence
 from email.header import Header
-from typing import Protocol, TextIO, runtime_checkable
+from typing import Any, Protocol, TextIO, runtime_checkable
 from urllib.parse import urlparse
 
 from naip.alerts import _http
@@ -63,16 +63,32 @@ def _ntfy_tags(alert: Alert) -> str:
     return ",".join(seen)
 
 
+def _header_value(value: Any, name: str) -> str | None:
+    """A stripped header value, or None when unset. CR/LF is rejected."""
+    if value is None:
+        return None
+    if not isinstance(value, str):
+        raise TypeError(f"{name} must be a string")
+    if "\r" in value or "\n" in value:
+        raise ValueError(f"{name} must not contain CR or LF")
+    cleaned = value.strip()
+    return cleaned or None
+
+
 def _ntfy_meta(alert: Alert, name: str) -> str | None:
-    """``click`` / ``actions`` from the alert field, else from metadata (SWON already stores them there)."""
+    """``click`` / ``actions`` from the alert field, else from ``wire_metadata``.
+
+    Content-free alerts send neither: ``wire_metadata`` is empty, and the fields are withheld too.
+    """
+    if alert.content_free:
+        return None
     field = getattr(alert, name)
     if field:
         return field
-    raw = alert.metadata.get(name)
+    raw = alert.wire_metadata.get(name)
     if not isinstance(raw, str):
         return None
-    cleaned = raw.replace("\r", " ").replace("\n", " ").strip()
-    return cleaned or None
+    return _header_value(raw, name)
 
 
 def _safe_detail(exc: BaseException) -> str:
@@ -105,8 +121,8 @@ class NtfyChannel(_AsyncSend):
     Priority header: INFO 3, WARNING 4, CRITICAL 5. ``token`` is a bearer token; ``auth`` is
     ``(user, password)`` basic auth. The notification body is the message only when the alert is
     not content-free. ``click`` is the ntfy Click URL; ``actions`` is the ntfy Actions header.
-    Per-alert values override these defaults. Click and Actions are sent even when the alert is
-    content-free, the same way the title is.
+    Per-alert values override these defaults. Content-free alerts send neither header, from any
+    source (fields, metadata, or these defaults).
     """
 
     name = "ntfy"
@@ -118,8 +134,8 @@ class NtfyChannel(_AsyncSend):
         self.token = token.strip() if isinstance(token, str) and token.strip() else None
         self._auth = auth
         self.timeout = timeout
-        self.click = click.strip() if isinstance(click, str) and click.strip() else None
-        self.actions = actions.strip() if isinstance(actions, str) and actions.strip() else None
+        self.click = _header_value(click, "click")
+        self.actions = _header_value(actions, "actions")
 
     def __repr__(self) -> str:
         authed = "yes" if self.token or self._auth else "no"
@@ -150,12 +166,13 @@ class NtfyChannel(_AsyncSend):
     def send(self, alert: Alert) -> DeliveryResult:
         headers = {"Title": _header(alert.title, 250), "Priority": _NTFY_PRIORITY[alert.severity],
                    "Tags": _ntfy_tags(alert)}
-        click = _ntfy_meta(alert, "click") or self.click
-        if click:
-            headers["Click"] = _header(click, 2048)
-        actions = _ntfy_meta(alert, "actions") or self.actions
-        if actions:
-            headers["Actions"] = _header(actions, 4096)
+        if not alert.content_free:
+            click = _ntfy_meta(alert, "click") or self.click
+            if click:
+                headers["Click"] = _header(click, 2048)
+            actions = _ntfy_meta(alert, "actions") or self.actions
+            if actions:
+                headers["Actions"] = _header(actions, 4096)
         if alert.content_free:
             text = " ".join(part for part in (alert.severity.value, alert.service or "", alert.key) if part)
         else:

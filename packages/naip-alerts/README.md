@@ -40,7 +40,8 @@ NtfyChannel(base_url="https://ntfy.example", topic="ops", auth=("user", "passwor
 
 Tap-to-open and action buttons use ntfy's `Click` and `Actions` headers. Pass them on the channel, on
 the alert, or in `metadata` (`click` / `actions`). A per-alert value wins over the channel default.
-They are sent even when `content_free` is on, like the title: keep user data out of those URLs.
+They are omitted when `content_free` is on, the same as the message and metadata. Values with CR or
+LF are rejected.
 
 ```python
 alerts.send("presence", title="N68TP up at KPAE", content_free=False,
