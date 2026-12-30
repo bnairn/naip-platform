@@ -120,8 +120,14 @@ fi
 g iam service-accounts add-iam-policy-binding "$DEPLOY_SA" --role roles/iam.workloadIdentityUser \
   --member "principalSet://iam.googleapis.com/${POOL}/attribute.workflow_ref/${DEPLOY_WORKFLOW}" >/dev/null
 # Drop the repository-wide binding earlier versions of this script made (absent on a new setup).
+# Read the policy into a variable first: `case "$(gcloud ...)"` does not trip `set -e`, so a failed
+# get-iam-policy would skip the removal and the script would continue with no message.
 REPO_MEMBER="principalSet://iam.googleapis.com/${POOL}/attribute.repository/${REPO}"
-case "$(g iam service-accounts get-iam-policy "$DEPLOY_SA" --format json)" in
+if ! policy=$(g iam service-accounts get-iam-policy "$DEPLOY_SA" --format json); then
+  echo "ERROR: could not read the IAM policy of ${DEPLOY_SA}; the repository-wide binding was not checked" >&2
+  exit 1
+fi
+case "$policy" in
   *"\"${REPO_MEMBER}\""*)
     echo "removing the repository-wide binding ${REPO_MEMBER}"
     g iam service-accounts remove-iam-policy-binding "$DEPLOY_SA" --role roles/iam.workloadIdentityUser \

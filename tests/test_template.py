@@ -415,7 +415,7 @@ case "$*" in
   *"providers describe"*attributeCondition*) printf '%s\\n' "$FAKE_CONDITION" ;;
   *"providers describe"*attributeMapping*) printf '%s\\n' "$FAKE_MAPPING" ;;
   *"providers describe"*) [ -n "$FAKE_PROVIDER_EXISTS" ] || exit 1 ;;
-  *"service-accounts get-iam-policy"*) printf '%s\\n' "$FAKE_POLICY" ;;
+  *"service-accounts get-iam-policy"*) [ -z "${FAKE_POLICY_FAIL:-}" ] || exit 1; printf '%s\\n' "$FAKE_POLICY" ;;
 esac
 """
 POOL = "projects/123/locations/global/workloadIdentityPools/github"
@@ -436,10 +436,10 @@ FAKE_GIT = "#!/usr/bin/env bash\necho abc1234\n"
 
 
 def _run_setup(tmp_path: Path, condition: str | None, mapping: str = CURRENT_MAPPING,
-               policy: str = "{}") -> tuple[subprocess.CompletedProcess, list[str]]:
+               policy: str = "{}", policy_fail: bool = False) -> tuple[subprocess.CompletedProcess, list[str]]:
     """Run the rendered infra/setup.sh with fake gcloud, gh and git; return the run and the commands it called.
     `condition` None means no provider yet; `mapping` and `policy` are what gcloud reports for an existing
-    provider's attribute mapping and the deployer's IAM policy."""
+    provider's attribute mapping and the deployer's IAM policy. `policy_fail` makes get-iam-policy exit 1."""
     app = tmp_path / "app"
     _render_app(_answers("work", "test_app"), app)
     bin_dir = tmp_path / "bin"
@@ -450,7 +450,7 @@ def _run_setup(tmp_path: Path, condition: str | None, mapping: str = CURRENT_MAP
     log = tmp_path / "calls.log"
     env = {"PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}", "FAKE_LOG": str(log),
            "FAKE_PROVIDER_EXISTS": "" if condition is None else "1", "FAKE_CONDITION": condition or "",
-           "FAKE_MAPPING": mapping, "FAKE_POLICY": policy}
+           "FAKE_MAPPING": mapping, "FAKE_POLICY": policy, "FAKE_POLICY_FAIL": "1" if policy_fail else ""}
     proc = subprocess.run(["bash", "infra/setup.sh"], check=False, cwd=app, env=env, capture_output=True, text=True,
                           timeout=60)
     return proc, log.read_text(encoding="utf-8").splitlines() if log.exists() else []
@@ -539,6 +539,19 @@ def test_setup_sh_moves_an_existing_app_to_the_workflow_binding(tmp_path):
     adds = [i for i, c in enumerate(calls) if "add-iam-policy-binding" in c and "workloadIdentityUser" in c]
     removes = [i for i, c in enumerate(calls) if "remove-iam-policy-binding" in c]
     assert adds[0] < removes[0]
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="runs bash")
+def test_setup_sh_stops_when_the_deployer_iam_policy_cannot_be_read(tmp_path):
+    """A failed get-iam-policy must stop the script: otherwise the repository-wide binding stays with no message."""
+    policy = json.dumps({"bindings": [{"role": "roles/iam.workloadIdentityUser", "members": [REPO_MEMBER]}]})
+    proc, calls = _run_setup(tmp_path, None, policy=policy, policy_fail=True)
+    assert proc.returncode != 0
+    assert "could not read the IAM policy" in proc.stderr
+    assert _bindings(calls, "add") == [WORKFLOW_MEMBER]
+    assert _bindings(calls, "remove") == []
+    assert not any("artifacts repositories add-iam-policy-binding" in c for c in calls)
+    assert not any(c.startswith("gh variable set") for c in calls)
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="runs bash")
