@@ -535,7 +535,7 @@ installs exempted through `exclude-newer-package`, so a release locks the same d
   mapping, keeping the others), and the deployer's `roles/iam.workloadIdentityUser` binding is on
   `attribute.workflow_ref/<repo>/.github/workflows/deploy.yml@refs/heads/main`, not on the repository, so another
   provider in the shared `github` pool with a looser condition can't mint the deployer's token. setup.sh removes
-  the repository-wide binding earlier versions made.
+  the repository-wide binding earlier versions made, and stops if it cannot read the deployer's IAM policy.
 - `Dockerfile`, `.env.example`, `README.md`, `CLAUDE.md`, `.copier-answers.yml`.
 - `.env.op`: the keys of `.env.example`, each secret as `op://<op_vault>/<slug>/<VAR>`. `ARCHITECTURE.md` (a
   skeleton: modules, naip packages, data flow, deploy, tests) and `decisions/0001-template.md` (the template
@@ -559,7 +559,7 @@ at workflow level and that no job running `uv`, `ruff` or `pytest` holds it, uni
 (kept, replaced and refused clauses, whole-name repo matching, and the attribute mapping it adds or refuses), and
 runs the rendered `infra/setup.sh` against fake `gcloud`, `gh` and `git` for a new provider, an existing one with
 another repo's clause, a current one, one it must refuse, an existing app moved from the repository binding to the
-workflow binding, and a mapping it must refuse.
+workflow binding, a failed read of the deployer's IAM policy, and a mapping it must refuse.
 
 ## Dashboards and uptime
 
