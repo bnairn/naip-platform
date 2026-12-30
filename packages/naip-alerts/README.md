@@ -38,6 +38,21 @@ NtfyChannel("https://ntfy.example", topic="ops", token="tk_...")
 NtfyChannel(base_url="https://ntfy.example", topic="ops", auth=("user", "password"))
 ```
 
+Tap-to-open and action buttons use ntfy's `Click` and `Actions` headers. Pass them on the channel, on
+the alert, or in `metadata` (`click` / `actions`). A per-alert value wins over the channel default.
+They are omitted when `content_free` is on, the same as the message and metadata. Values with CR or
+LF are rejected.
+
+```python
+alerts.send("presence", title="N68TP up at KPAE", content_free=False,
+            click="https://globe.example/?icao=a835af",
+            actions="view, Track, https://globe.example/?icao=a835af")
+NtfyChannel("https://ntfy.example/ops", click="https://status.example")
+```
+
+`auth_headers()` returns the Authorization header. `post(body, headers)` sends a request with that
+auth applied, for a subclass that still builds its own ntfy headers.
+
 `NAIP_ALERT_SLACK_WEBHOOK` posts a header, a context line and, only when `content_free=False`, a
 section. Slack `<` / `>` / `&` in that section are escaped.
 

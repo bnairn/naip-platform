@@ -236,6 +236,17 @@ def test_jsonl_history_survives_a_new_process_and_keeps_the_cooldown(tmp_path) -
     assert CANARY in path.read_text(encoding="utf-8")
 
 
+def test_send_puts_click_and_actions_on_the_alert() -> None:
+    memory = MemoryChannel()
+    mgr = AlertManager([memory], clock=lambda: T0)
+    mgr.send("presence", "N68TP up", content_free=False, click="https://globe.example/?icao=a835af",
+             actions="view, Track, https://globe.example/?icao=a835af")
+    assert memory.sent[0].click == "https://globe.example/?icao=a835af"
+    assert memory.sent[0].actions == "view, Track, https://globe.example/?icao=a835af"
+    with pytest.raises(TypeError, match="not both"):
+        mgr.send(memory.sent[0], click="https://status.example")
+
+
 def test_content_free_history_does_not_store_the_message(tmp_path) -> None:
     path = tmp_path / "alerts.jsonl"
     AlertManager([MemoryChannel()], history=JsonlHistoryStore(path), clock=lambda: T0).send(
