@@ -1,4 +1,4 @@
-# Grafana dashboards
+# Grafana dashboards and alerts
 
 `build.py` writes three dashboards from naip-obs events in Grafana Cloud Logs (Loki):
 
@@ -11,14 +11,17 @@
 Workloads (the event `workload` label): `ari` (companion), `chief-of-staff`, `workgraph`, `n886b-twin`,
 `naip-invest`, `naip-control`, `swon`.
 
-Regenerate the JSON after any change to `build.py`:
+`alerts.py` writes `alerts.json`: Grafana alert rules that page when a naip-invest paper job is missed
+or fails. See [Alerts](#alerts) below.
+
+Regenerate the JSON after any change to `build.py` or `alerts.py`:
 
 ```bash
 python3 dashboards/build.py
 ```
 
 The committed JSON is what Grafana imports. Do not put tokens, private hostnames or personal data in
-`build.py` or the JSON.
+`build.py`, `alerts.py` or the JSON.
 
 ## Import by hand
 
@@ -39,8 +42,10 @@ An app can also call `naip.obs.events.record_kill()` / `record_alert()`.
 
 ## Upload with the Grafana API
 
-`--apply` posts each dashboard to `{GRAFANA_URL}/api/dashboards/db`. The token needs the Editor role.
-Never commit the token. From this repo, with 1Password references in `.env.op`:
+`--apply` posts each dashboard to `{GRAFANA_URL}/api/dashboards/db`, then provisions the alert rules in
+`alerts.json`. The token needs the Editor role for dashboards and permission to provision Grafana
+alerting (folder, rules, mute timings, contact points, notification policy). Never commit the token.
+From this repo, with 1Password references in `.env.op`:
 
 ```bash
 op run --env-file .env.op -- uv run python dashboards/build.py --apply
@@ -50,8 +55,36 @@ Or with the two variables already in the environment:
 
 ```bash
 export GRAFANA_URL="https://<your-stack>.grafana.net"
-export GRAFANA_SA_TOKEN="…"          # Editor service-account token; not echoed, not committed
+export GRAFANA_SA_TOKEN="…"          # service-account token; not echoed, not committed
 uv run python dashboards/build.py --apply
 ```
 
-Uploading overwrites UI edits. Change `build.py`, regenerate, then apply.
+Uploading overwrites UI edits. Change `build.py` or `alerts.py`, regenerate, then apply.
+
+## Alerts
+
+Paper naip-invest jobs emit a naip-obs `run` event (`workload=naip-invest`, `environment=paper`,
+`name` = `plan` / `plan-core` / `watch` / `report`, `status` = `ok` or `error`). Cloud Scheduler
+(America/New_York, Monday–Friday): `plan` 09:45, `plan-core` 14:30, `watch` every 5 minutes
+09:00–15:55, `report` 16:15.
+
+| Rule | Fires when |
+|---|---|
+| `naip-invest paper plan missed` | No successful `plan` run in the last 8 hours, after 10:15 ET on a weekday |
+| `naip-invest paper plan-core missed` | No successful `plan-core` run in the last 8 hours, after 15:00 ET on a weekday |
+| `naip-invest paper watch missed` | No successful `watch` run in the last 15 minutes, 09:15–16:10 ET on a weekday |
+| `naip-invest paper report missed` | No successful `report` run in the last 8 hours, after 16:45 ET on a weekday |
+| `naip-invest paper job failed` | Any of those four jobs emitted `status=error` in the last 15 minutes, 09:00–17:00 ET on a weekday |
+
+Missed-run rules treat no data as Alerting. The failed-run rule treats no data as OK (no error events).
+Query errors alert on every rule. Mute timings silence ntfy outside those weekday windows; the rules
+still evaluate.
+
+Market holidays are not muted. Each job still runs on a weekday holiday and emits `status=ok` after
+skipping the closed session, so a job that never starts still pages.
+
+`--apply` looks for an existing Grafana contact point whose name or webhook URL is ntfy and routes
+these alerts there. If none exists, set `NAIP_ALERT_NTFY_URL` (topic URL, same name as naip-alerts)
+and optionally `NAIP_ALERT_NTFY_TOKEN`, then apply. The apply step appends `?template=grafana` so ntfy
+formats the webhook. Do not commit those values. The notification policy keeps any routes already in
+Grafana and adds one for `workload=naip-invest` and `environment=paper`.

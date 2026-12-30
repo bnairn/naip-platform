@@ -32,3 +32,4 @@ rewriting it.
 | [NP-0017](NP-0017-publish-to-pypi.md) | Publish the naip packages to PyPI with Trusted Publishing | 2026-12-15 |
 | [NP-0018](NP-0018-no-neo4j-trace-sink-no-postgres-ledger.md) | No Neo4j trace sink and no Postgres ledger until a real need appears; budgets are per process | 2026-12-15 |
 | [NP-0019](NP-0019-apps-require-pypi-ranges.md) | Apps require the naip packages as PyPI ranges; propagation refuses URL pins | 2026-12-15 |
+| [NP-0020](NP-0020-naip-invest-job-alerts.md) | Grafana alerts as code for missed or failed naip-invest paper jobs | 2026-12-30 |

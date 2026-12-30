@@ -1,0 +1,801 @@
+{
+ "folder": {
+  "uid": "naip-alerts",
+  "title": "naip alerts"
+ },
+ "ruleGroup": "naip-invest-paper-jobs",
+ "datasourceUid": "grafanacloud-logs",
+ "contactPoint": {
+  "name": "naip-ntfy",
+  "type": "webhook",
+  "disableResolveMessage": false,
+  "settings": {
+   "httpMethod": "POST"
+  }
+ },
+ "muteTimings": [
+  {
+   "name": "naip-invest-plan-window",
+   "time_intervals": [
+    {
+     "weekdays": [
+      "saturday",
+      "sunday"
+     ],
+     "location": "America/New_York"
+    },
+    {
+     "weekdays": [
+      "monday:friday"
+     ],
+     "times": [
+      {
+       "start_time": "00:00",
+       "end_time": "10:15"
+      }
+     ],
+     "location": "America/New_York"
+    }
+   ]
+  },
+  {
+   "name": "naip-invest-plan-core-window",
+   "time_intervals": [
+    {
+     "weekdays": [
+      "saturday",
+      "sunday"
+     ],
+     "location": "America/New_York"
+    },
+    {
+     "weekdays": [
+      "monday:friday"
+     ],
+     "times": [
+      {
+       "start_time": "00:00",
+       "end_time": "15:00"
+      }
+     ],
+     "location": "America/New_York"
+    }
+   ]
+  },
+  {
+   "name": "naip-invest-watch-window",
+   "time_intervals": [
+    {
+     "weekdays": [
+      "saturday",
+      "sunday"
+     ],
+     "location": "America/New_York"
+    },
+    {
+     "weekdays": [
+      "monday:friday"
+     ],
+     "times": [
+      {
+       "start_time": "00:00",
+       "end_time": "09:15"
+      }
+     ],
+     "location": "America/New_York"
+    },
+    {
+     "weekdays": [
+      "monday:friday"
+     ],
+     "times": [
+      {
+       "start_time": "16:10",
+       "end_time": "23:59"
+      }
+     ],
+     "location": "America/New_York"
+    }
+   ]
+  },
+  {
+   "name": "naip-invest-report-window",
+   "time_intervals": [
+    {
+     "weekdays": [
+      "saturday",
+      "sunday"
+     ],
+     "location": "America/New_York"
+    },
+    {
+     "weekdays": [
+      "monday:friday"
+     ],
+     "times": [
+      {
+       "start_time": "00:00",
+       "end_time": "16:45"
+      }
+     ],
+     "location": "America/New_York"
+    }
+   ]
+  },
+  {
+   "name": "naip-invest-failed-window",
+   "time_intervals": [
+    {
+     "weekdays": [
+      "saturday",
+      "sunday"
+     ],
+     "location": "America/New_York"
+    },
+    {
+     "weekdays": [
+      "monday:friday"
+     ],
+     "times": [
+      {
+       "start_time": "00:00",
+       "end_time": "09:00"
+      }
+     ],
+     "location": "America/New_York"
+    },
+    {
+     "weekdays": [
+      "monday:friday"
+     ],
+     "times": [
+      {
+       "start_time": "17:00",
+       "end_time": "23:59"
+      }
+     ],
+     "location": "America/New_York"
+    }
+   ]
+  }
+ ],
+ "rules": [
+  {
+   "uid": "naip-invest-plan-missed",
+   "title": "naip-invest paper plan missed",
+   "ruleGroup": "naip-invest-paper-jobs",
+   "folderUID": "naip-alerts",
+   "orgId": 1,
+   "condition": "C",
+   "noDataState": "Alerting",
+   "execErrState": "Alerting",
+   "for": "0s",
+   "isPaused": false,
+   "data": [
+    {
+     "refId": "A",
+     "queryType": "instant",
+     "relativeTimeRange": {
+      "from": 28800,
+      "to": 0
+     },
+     "datasourceUid": "grafanacloud-logs",
+     "model": {
+      "datasource": {
+       "type": "loki",
+       "uid": "grafanacloud-logs"
+      },
+      "expr": "sum(count_over_time({service_namespace=\"naip\"} | event=\"run\" | workload=\"naip-invest\" | environment=\"paper\" | name=\"plan\" | status=\"ok\" [8h])) or vector(0)",
+      "instant": true,
+      "intervalMs": 1000,
+      "maxDataPoints": 43200,
+      "queryType": "instant",
+      "refId": "A"
+     }
+    },
+    {
+     "refId": "B",
+     "queryType": "",
+     "relativeTimeRange": {
+      "from": 0,
+      "to": 0
+     },
+     "datasourceUid": "__expr__",
+     "model": {
+      "datasource": {
+       "type": "__expr__",
+       "uid": "__expr__"
+      },
+      "expression": "A",
+      "intervalMs": 1000,
+      "maxDataPoints": 43200,
+      "reducer": "last",
+      "refId": "B",
+      "type": "reduce"
+     }
+    },
+    {
+     "refId": "C",
+     "queryType": "",
+     "relativeTimeRange": {
+      "from": 0,
+      "to": 0
+     },
+     "datasourceUid": "__expr__",
+     "model": {
+      "conditions": [
+       {
+        "evaluator": {
+         "params": [
+          1
+         ],
+         "type": "lt"
+        },
+        "operator": {
+         "type": "and"
+        },
+        "query": {
+         "params": [
+          "B"
+         ]
+        },
+        "reducer": {
+         "params": [],
+         "type": "last"
+        },
+        "type": "query"
+       }
+      ],
+      "datasource": {
+       "type": "__expr__",
+       "uid": "__expr__"
+      },
+      "expression": "B",
+      "intervalMs": 1000,
+      "maxDataPoints": 43200,
+      "refId": "C",
+      "type": "threshold"
+     }
+    }
+   ],
+   "labels": {
+    "workload": "naip-invest",
+    "environment": "paper",
+    "severity": "critical",
+    "alert_group": "naip-invest-paper-jobs",
+    "job": "plan"
+   },
+   "annotations": {
+    "summary": "No successful naip-invest paper `plan` run (09:45 America/New_York weekdays, grace 30 min). Missing Loki data also alerts.",
+    "description": "No successful naip-invest paper `plan` run (09:45 America/New_York weekdays, grace 30 min). Missing Loki data also alerts."
+   },
+   "notification_settings": {
+    "receiver": "naip-ntfy",
+    "mute_time_intervals": [
+     "naip-invest-plan-window"
+    ]
+   }
+  },
+  {
+   "uid": "naip-invest-plan-core-missed",
+   "title": "naip-invest paper plan-core missed",
+   "ruleGroup": "naip-invest-paper-jobs",
+   "folderUID": "naip-alerts",
+   "orgId": 1,
+   "condition": "C",
+   "noDataState": "Alerting",
+   "execErrState": "Alerting",
+   "for": "0s",
+   "isPaused": false,
+   "data": [
+    {
+     "refId": "A",
+     "queryType": "instant",
+     "relativeTimeRange": {
+      "from": 28800,
+      "to": 0
+     },
+     "datasourceUid": "grafanacloud-logs",
+     "model": {
+      "datasource": {
+       "type": "loki",
+       "uid": "grafanacloud-logs"
+      },
+      "expr": "sum(count_over_time({service_namespace=\"naip\"} | event=\"run\" | workload=\"naip-invest\" | environment=\"paper\" | name=\"plan-core\" | status=\"ok\" [8h])) or vector(0)",
+      "instant": true,
+      "intervalMs": 1000,
+      "maxDataPoints": 43200,
+      "queryType": "instant",
+      "refId": "A"
+     }
+    },
+    {
+     "refId": "B",
+     "queryType": "",
+     "relativeTimeRange": {
+      "from": 0,
+      "to": 0
+     },
+     "datasourceUid": "__expr__",
+     "model": {
+      "datasource": {
+       "type": "__expr__",
+       "uid": "__expr__"
+      },
+      "expression": "A",
+      "intervalMs": 1000,
+      "maxDataPoints": 43200,
+      "reducer": "last",
+      "refId": "B",
+      "type": "reduce"
+     }
+    },
+    {
+     "refId": "C",
+     "queryType": "",
+     "relativeTimeRange": {
+      "from": 0,
+      "to": 0
+     },
+     "datasourceUid": "__expr__",
+     "model": {
+      "conditions": [
+       {
+        "evaluator": {
+         "params": [
+          1
+         ],
+         "type": "lt"
+        },
+        "operator": {
+         "type": "and"
+        },
+        "query": {
+         "params": [
+          "B"
+         ]
+        },
+        "reducer": {
+         "params": [],
+         "type": "last"
+        },
+        "type": "query"
+       }
+      ],
+      "datasource": {
+       "type": "__expr__",
+       "uid": "__expr__"
+      },
+      "expression": "B",
+      "intervalMs": 1000,
+      "maxDataPoints": 43200,
+      "refId": "C",
+      "type": "threshold"
+     }
+    }
+   ],
+   "labels": {
+    "workload": "naip-invest",
+    "environment": "paper",
+    "severity": "critical",
+    "alert_group": "naip-invest-paper-jobs",
+    "job": "plan-core"
+   },
+   "annotations": {
+    "summary": "No successful naip-invest paper `plan-core` run (14:30 America/New_York weekdays, grace 30 min). Missing Loki data also alerts.",
+    "description": "No successful naip-invest paper `plan-core` run (14:30 America/New_York weekdays, grace 30 min). Missing Loki data also alerts."
+   },
+   "notification_settings": {
+    "receiver": "naip-ntfy",
+    "mute_time_intervals": [
+     "naip-invest-plan-core-window"
+    ]
+   }
+  },
+  {
+   "uid": "naip-invest-watch-missed",
+   "title": "naip-invest paper watch missed",
+   "ruleGroup": "naip-invest-paper-jobs",
+   "folderUID": "naip-alerts",
+   "orgId": 1,
+   "condition": "C",
+   "noDataState": "Alerting",
+   "execErrState": "Alerting",
+   "for": "5m",
+   "isPaused": false,
+   "data": [
+    {
+     "refId": "A",
+     "queryType": "instant",
+     "relativeTimeRange": {
+      "from": 900,
+      "to": 0
+     },
+     "datasourceUid": "grafanacloud-logs",
+     "model": {
+      "datasource": {
+       "type": "loki",
+       "uid": "grafanacloud-logs"
+      },
+      "expr": "sum(count_over_time({service_namespace=\"naip\"} | event=\"run\" | workload=\"naip-invest\" | environment=\"paper\" | name=\"watch\" | status=\"ok\" [15m])) or vector(0)",
+      "instant": true,
+      "intervalMs": 1000,
+      "maxDataPoints": 43200,
+      "queryType": "instant",
+      "refId": "A"
+     }
+    },
+    {
+     "refId": "B",
+     "queryType": "",
+     "relativeTimeRange": {
+      "from": 0,
+      "to": 0
+     },
+     "datasourceUid": "__expr__",
+     "model": {
+      "datasource": {
+       "type": "__expr__",
+       "uid": "__expr__"
+      },
+      "expression": "A",
+      "intervalMs": 1000,
+      "maxDataPoints": 43200,
+      "reducer": "last",
+      "refId": "B",
+      "type": "reduce"
+     }
+    },
+    {
+     "refId": "C",
+     "queryType": "",
+     "relativeTimeRange": {
+      "from": 0,
+      "to": 0
+     },
+     "datasourceUid": "__expr__",
+     "model": {
+      "conditions": [
+       {
+        "evaluator": {
+         "params": [
+          1
+         ],
+         "type": "lt"
+        },
+        "operator": {
+         "type": "and"
+        },
+        "query": {
+         "params": [
+          "B"
+         ]
+        },
+        "reducer": {
+         "params": [],
+         "type": "last"
+        },
+        "type": "query"
+       }
+      ],
+      "datasource": {
+       "type": "__expr__",
+       "uid": "__expr__"
+      },
+      "expression": "B",
+      "intervalMs": 1000,
+      "maxDataPoints": 43200,
+      "refId": "C",
+      "type": "threshold"
+     }
+    }
+   ],
+   "labels": {
+    "workload": "naip-invest",
+    "environment": "paper",
+    "severity": "critical",
+    "alert_group": "naip-invest-paper-jobs",
+    "job": "watch"
+   },
+   "annotations": {
+    "summary": "No successful naip-invest paper `watch` run (every 5 min 09:00-15:55 America/New_York weekdays, grace 15 min). Missing Loki data also alerts.",
+    "description": "No successful naip-invest paper `watch` run (every 5 min 09:00-15:55 America/New_York weekdays, grace 15 min). Missing Loki data also alerts."
+   },
+   "notification_settings": {
+    "receiver": "naip-ntfy",
+    "mute_time_intervals": [
+     "naip-invest-watch-window"
+    ]
+   }
+  },
+  {
+   "uid": "naip-invest-report-missed",
+   "title": "naip-invest paper report missed",
+   "ruleGroup": "naip-invest-paper-jobs",
+   "folderUID": "naip-alerts",
+   "orgId": 1,
+   "condition": "C",
+   "noDataState": "Alerting",
+   "execErrState": "Alerting",
+   "for": "0s",
+   "isPaused": false,
+   "data": [
+    {
+     "refId": "A",
+     "queryType": "instant",
+     "relativeTimeRange": {
+      "from": 28800,
+      "to": 0
+     },
+     "datasourceUid": "grafanacloud-logs",
+     "model": {
+      "datasource": {
+       "type": "loki",
+       "uid": "grafanacloud-logs"
+      },
+      "expr": "sum(count_over_time({service_namespace=\"naip\"} | event=\"run\" | workload=\"naip-invest\" | environment=\"paper\" | name=\"report\" | status=\"ok\" [8h])) or vector(0)",
+      "instant": true,
+      "intervalMs": 1000,
+      "maxDataPoints": 43200,
+      "queryType": "instant",
+      "refId": "A"
+     }
+    },
+    {
+     "refId": "B",
+     "queryType": "",
+     "relativeTimeRange": {
+      "from": 0,
+      "to": 0
+     },
+     "datasourceUid": "__expr__",
+     "model": {
+      "datasource": {
+       "type": "__expr__",
+       "uid": "__expr__"
+      },
+      "expression": "A",
+      "intervalMs": 1000,
+      "maxDataPoints": 43200,
+      "reducer": "last",
+      "refId": "B",
+      "type": "reduce"
+     }
+    },
+    {
+     "refId": "C",
+     "queryType": "",
+     "relativeTimeRange": {
+      "from": 0,
+      "to": 0
+     },
+     "datasourceUid": "__expr__",
+     "model": {
+      "conditions": [
+       {
+        "evaluator": {
+         "params": [
+          1
+         ],
+         "type": "lt"
+        },
+        "operator": {
+         "type": "and"
+        },
+        "query": {
+         "params": [
+          "B"
+         ]
+        },
+        "reducer": {
+         "params": [],
+         "type": "last"
+        },
+        "type": "query"
+       }
+      ],
+      "datasource": {
+       "type": "__expr__",
+       "uid": "__expr__"
+      },
+      "expression": "B",
+      "intervalMs": 1000,
+      "maxDataPoints": 43200,
+      "refId": "C",
+      "type": "threshold"
+     }
+    }
+   ],
+   "labels": {
+    "workload": "naip-invest",
+    "environment": "paper",
+    "severity": "critical",
+    "alert_group": "naip-invest-paper-jobs",
+    "job": "report"
+   },
+   "annotations": {
+    "summary": "No successful naip-invest paper `report` run (16:15 America/New_York weekdays, grace 30 min). Missing Loki data also alerts.",
+    "description": "No successful naip-invest paper `report` run (16:15 America/New_York weekdays, grace 30 min). Missing Loki data also alerts."
+   },
+   "notification_settings": {
+    "receiver": "naip-ntfy",
+    "mute_time_intervals": [
+     "naip-invest-report-window"
+    ]
+   }
+  },
+  {
+   "uid": "naip-invest-jobs-failed",
+   "title": "naip-invest paper job failed",
+   "ruleGroup": "naip-invest-paper-jobs",
+   "folderUID": "naip-alerts",
+   "orgId": 1,
+   "condition": "C",
+   "noDataState": "OK",
+   "execErrState": "Alerting",
+   "for": "5m",
+   "isPaused": false,
+   "data": [
+    {
+     "refId": "A",
+     "queryType": "instant",
+     "relativeTimeRange": {
+      "from": 900,
+      "to": 0
+     },
+     "datasourceUid": "grafanacloud-logs",
+     "model": {
+      "datasource": {
+       "type": "loki",
+       "uid": "grafanacloud-logs"
+      },
+      "expr": "sum(count_over_time({service_namespace=\"naip\"} | event=\"run\" | workload=\"naip-invest\" | environment=\"paper\" | name=~\"plan|plan-core|watch|report\" | status=\"error\" [15m])) or vector(0)",
+      "instant": true,
+      "intervalMs": 1000,
+      "maxDataPoints": 43200,
+      "queryType": "instant",
+      "refId": "A"
+     }
+    },
+    {
+     "refId": "B",
+     "queryType": "",
+     "relativeTimeRange": {
+      "from": 0,
+      "to": 0
+     },
+     "datasourceUid": "__expr__",
+     "model": {
+      "datasource": {
+       "type": "__expr__",
+       "uid": "__expr__"
+      },
+      "expression": "A",
+      "intervalMs": 1000,
+      "maxDataPoints": 43200,
+      "reducer": "last",
+      "refId": "B",
+      "type": "reduce"
+     }
+    },
+    {
+     "refId": "C",
+     "queryType": "",
+     "relativeTimeRange": {
+      "from": 0,
+      "to": 0
+     },
+     "datasourceUid": "__expr__",
+     "model": {
+      "conditions": [
+       {
+        "evaluator": {
+         "params": [
+          0
+         ],
+         "type": "gt"
+        },
+        "operator": {
+         "type": "and"
+        },
+        "query": {
+         "params": [
+          "B"
+         ]
+        },
+        "reducer": {
+         "params": [],
+         "type": "last"
+        },
+        "type": "query"
+       }
+      ],
+      "datasource": {
+       "type": "__expr__",
+       "uid": "__expr__"
+      },
+      "expression": "B",
+      "intervalMs": 1000,
+      "maxDataPoints": 43200,
+      "refId": "C",
+      "type": "threshold"
+     }
+    }
+   ],
+   "labels": {
+    "workload": "naip-invest",
+    "environment": "paper",
+    "severity": "critical",
+    "alert_group": "naip-invest-paper-jobs"
+   },
+   "annotations": {
+    "summary": "A naip-invest paper job emitted a run event with status=error.",
+    "description": "A naip-invest paper job emitted a run event with status=error."
+   },
+   "notification_settings": {
+    "receiver": "naip-ntfy",
+    "mute_time_intervals": [
+     "naip-invest-failed-window"
+    ]
+   }
+  }
+ ],
+ "policyRoute": {
+  "receiver": "naip-ntfy",
+  "object_matchers": [
+   [
+    "workload",
+    "=",
+    "naip-invest"
+   ],
+   [
+    "environment",
+    "=",
+    "paper"
+   ]
+  ],
+  "group_by": [
+   "alertname",
+   "job"
+  ],
+  "continue": true
+ },
+ "notes": {
+  "jobs": [
+   "plan",
+   "plan-core",
+   "watch",
+   "report"
+  ],
+  "schedule": {
+   "plan": {
+    "kind": "daily",
+    "at": "09:45",
+    "grace_min": 30,
+    "lookback_s": 28800
+   },
+   "plan-core": {
+    "kind": "daily",
+    "at": "14:30",
+    "grace_min": 30,
+    "lookback_s": 28800
+   },
+   "watch": {
+    "kind": "interval",
+    "every_min": 5,
+    "start": "09:00",
+    "end": "15:55",
+    "grace_min": 15,
+    "lookback_s": 900
+   },
+   "report": {
+    "kind": "daily",
+    "at": "16:15",
+    "grace_min": 30,
+    "lookback_s": 28800
+   }
+  },
+  "holidays": "Market holidays are not muted. Each paper job still runs on a weekday holiday and emits a successful run event after skipping the closed session, so a missed holiday run still pages.",
+  "watchHours": "watch is scheduled every 5 minutes from 09:00 to 15:55 America/New_York, not 09:30-16:00. Closed-session runs still emit status=ok."
+ }
+}
