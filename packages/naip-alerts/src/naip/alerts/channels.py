@@ -10,7 +10,7 @@ import asyncio
 import base64
 import json
 import sys
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from email.header import Header
 from typing import Protocol, TextIO, runtime_checkable
 from urllib.parse import urlparse
@@ -63,6 +63,18 @@ def _ntfy_tags(alert: Alert) -> str:
     return ",".join(seen)
 
 
+def _ntfy_meta(alert: Alert, name: str) -> str | None:
+    """``click`` / ``actions`` from the alert field, else from metadata (SWON already stores them there)."""
+    field = getattr(alert, name)
+    if field:
+        return field
+    raw = alert.metadata.get(name)
+    if not isinstance(raw, str):
+        return None
+    cleaned = raw.replace("\r", " ").replace("\n", " ").strip()
+    return cleaned or None
+
+
 def _safe_detail(exc: BaseException) -> str:
     """Exception class only. The message might quote alert text."""
     return type(exc).__name__
@@ -92,42 +104,63 @@ class NtfyChannel(_AsyncSend):
 
     Priority header: INFO 3, WARNING 4, CRITICAL 5. ``token`` is a bearer token; ``auth`` is
     ``(user, password)`` basic auth. The notification body is the message only when the alert is
-    not content-free.
+    not content-free. ``click`` is the ntfy Click URL; ``actions`` is the ntfy Actions header.
+    Per-alert values override these defaults. Click and Actions are sent even when the alert is
+    content-free, the same way the title is.
     """
 
     name = "ntfy"
 
     def __init__(self, url: str | None = None, *, topic: str | None = None, base_url: str | None = None,
-                 token: str | None = None, auth: tuple[str, str] | None = None, timeout: float = 10.0) -> None:
+                 token: str | None = None, auth: tuple[str, str] | None = None, timeout: float = 10.0,
+                 click: str | None = None, actions: str | None = None) -> None:
         self.url = ntfy_url(url, topic=topic, base_url=base_url)
         self.token = token.strip() if isinstance(token, str) and token.strip() else None
         self._auth = auth
         self.timeout = timeout
+        self.click = click.strip() if isinstance(click, str) and click.strip() else None
+        self.actions = actions.strip() if isinstance(actions, str) and actions.strip() else None
 
     def __repr__(self) -> str:
         authed = "yes" if self.token or self._auth else "no"
         return f"NtfyChannel(url={self.url!r}, auth={authed})"
 
-    def send(self, alert: Alert) -> DeliveryResult:
-        headers = {"Title": _header(alert.title, 250), "Priority": _NTFY_PRIORITY[alert.severity],
-                   "Tags": _ntfy_tags(alert)}
+    def auth_headers(self) -> dict[str, str]:
+        """Authorization header for this channel, or empty. Public so a subclass need not read ``_auth``."""
         if self.token:
-            headers["Authorization"] = f"Bearer {self.token}"
-        elif self._auth:
+            return {"Authorization": f"Bearer {self.token}"}
+        if self._auth:
             user, password = self._auth
             raw = base64.b64encode(f"{user}:{password}".encode()).decode("ascii")
-            headers["Authorization"] = f"Basic {raw}"
-        if alert.content_free:
-            text = " ".join(part for part in (alert.severity.value, alert.service or "", alert.key) if part)
-        else:
-            text = alert.wire_message or alert.title
+            return {"Authorization": f"Basic {raw}"}
+        return {}
+
+    def post(self, body: bytes, headers: Mapping[str, str] | None = None) -> DeliveryResult:
+        """POST ``body`` to the topic with ``headers`` plus this channel's auth. Does not raise for HTTP errors."""
+        merged = dict(headers or {})
+        merged.update(self.auth_headers())
         try:
-            resp = _http.request("POST", self.url, body=text.encode("utf-8"), headers=headers, timeout=self.timeout)
+            resp = _http.request("POST", self.url, body=body, headers=merged, timeout=self.timeout)
         except _http.HttpError as exc:
             return DeliveryResult(channel=self.name, ok=False, detail=str(exc))
         if resp.status >= 400:
             return DeliveryResult(channel=self.name, ok=False, status_code=resp.status, detail=f"HTTP {resp.status}")
         return DeliveryResult(channel=self.name, ok=True, status_code=resp.status)
+
+    def send(self, alert: Alert) -> DeliveryResult:
+        headers = {"Title": _header(alert.title, 250), "Priority": _NTFY_PRIORITY[alert.severity],
+                   "Tags": _ntfy_tags(alert)}
+        click = _ntfy_meta(alert, "click") or self.click
+        if click:
+            headers["Click"] = _header(click, 2048)
+        actions = _ntfy_meta(alert, "actions") or self.actions
+        if actions:
+            headers["Actions"] = _header(actions, 4096)
+        if alert.content_free:
+            text = " ".join(part for part in (alert.severity.value, alert.service or "", alert.key) if part)
+        else:
+            text = alert.wire_message or alert.title
+        return self.post(text.encode("utf-8"), headers)
 
 
 def _slack_escape(text: str) -> str:

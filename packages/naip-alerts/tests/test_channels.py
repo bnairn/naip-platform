@@ -137,6 +137,64 @@ def test_ntfy_unicode_title_is_a_latin1_header(monkeypatch: pytest.MonkeyPatch) 
     cap.calls[0]["headers"]["Title"].encode("latin-1")
 
 
+def test_ntfy_click_and_actions_from_alert_metadata_and_channel(monkeypatch: pytest.MonkeyPatch) -> None:
+    cap = capture(monkeypatch)
+    track = "https://globe.example/?icao=a835af"
+    action = f"view, Track, {track}"
+    NtfyChannel("https://ntfy.example/naip").send(
+        Alert(key="k", title="Up", content_free=False, metadata={"click": track, "actions": action}))
+    assert cap.calls[0]["headers"]["Click"] == track
+    assert cap.calls[0]["headers"]["Actions"] == action
+
+    NtfyChannel("https://ntfy.example/naip", click="https://status.example",
+                actions="view, Status, https://status.example").send(Alert(key="k", title="Up"))
+    assert cap.calls[1]["headers"]["Click"] == "https://status.example"
+    assert cap.calls[1]["headers"]["Actions"] == "view, Status, https://status.example"
+
+    NtfyChannel("https://ntfy.example/naip", click="https://status.example").send(
+        Alert(key="k", title="Up", click=track, actions=action, content_free=False))
+    assert cap.calls[2]["headers"]["Click"] == track
+    assert cap.calls[2]["headers"]["Actions"] == action
+
+
+def test_ntfy_click_is_sent_when_content_free_and_omitted_when_unset(monkeypatch: pytest.MonkeyPatch) -> None:
+    cap = capture(monkeypatch)
+    NtfyChannel("https://ntfy.example/naip").send(
+        Alert(key="disk", title="Disk full", message="user-secret-phrase", click="https://status.example"))
+    headers = cap.calls[0]["headers"]
+    assert headers["Click"] == "https://status.example"
+    assert "Actions" not in headers
+    assert b"user-secret-phrase" not in cap.calls[0]["body"]
+
+    NtfyChannel("https://ntfy.example/naip").send(Alert(key="disk", title="Disk full"))
+    assert "Click" not in cap.calls[1]["headers"] and "Actions" not in cap.calls[1]["headers"]
+
+    NtfyChannel("https://ntfy.example/naip").send(
+        Alert(key="disk", title="Disk full", metadata={"click": 1, "actions": ""}))
+    assert "Click" not in cap.calls[2]["headers"] and "Actions" not in cap.calls[2]["headers"]
+
+
+def test_ntfy_click_rejects_a_non_string_and_strips_newlines() -> None:
+    with pytest.raises(TypeError, match="click"):
+        Alert(key="k", title="T", click=1)  # type: ignore[arg-type]
+    alert = Alert(key="k", title="T", click="https://status.example\nX-Injected: 1")
+    assert alert.click == "https://status.example X-Injected: 1"
+
+
+def test_ntfy_auth_headers_and_post(monkeypatch: pytest.MonkeyPatch) -> None:
+    cap = capture(monkeypatch)
+    bearer = NtfyChannel("https://ntfy.example/naip", token="tk_test")
+    assert bearer.auth_headers() == {"Authorization": "Bearer tk_test"}
+    basic = NtfyChannel("https://ntfy.example/naip", auth=("user", "pw"))
+    assert basic.auth_headers()["Authorization"] == "Basic " + base64.b64encode(b"user:pw").decode()
+    assert NtfyChannel("https://ntfy.example/naip").auth_headers() == {}
+    result = bearer.post(b"hi", {"Title": "T", "Click": "https://status.example"})
+    assert result.ok
+    assert cap.calls[0]["headers"]["Authorization"] == "Bearer tk_test"
+    assert cap.calls[0]["headers"]["Click"] == "https://status.example"
+    assert cap.calls[0]["body"] == b"hi"
+
+
 def test_ntfy_http_and_network_failures_do_not_raise(monkeypatch: pytest.MonkeyPatch) -> None:
     cap = capture(monkeypatch, status=401)
     result = NtfyChannel("https://ntfy.example/naip").send(Alert(key="k", title="T"))

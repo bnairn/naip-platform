@@ -273,7 +273,8 @@ with HeartbeatClient.from_env().track():         # no-op until NAIP_HEARTBEAT_UR
 (`NAIP_ALERT_QUIET_HOURS=22-7`, `NAIP_ALERT_TZ=America/Los_Angeles`) hold non-critical alerts; critical
 still pages. `NAIP_ALERT_HISTORY_PATH` is append-only JSONL, so the log and the cooldown survive a
 container restart. A heartbeat endpoint that is down logs a warning and does not fail the job.
-Details: [`packages/naip-alerts`](packages/naip-alerts).
+`NtfyChannel` can send ntfy Click and Actions headers (`click=` / `actions=` on the channel, the alert,
+or `send()`). Details: [`packages/naip-alerts`](packages/naip-alerts).
 
 ## New app from the template
 

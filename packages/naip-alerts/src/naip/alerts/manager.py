@@ -247,6 +247,7 @@ class AlertManager:
     def send(self, alert: Alert | str, title: str | None = None, message: str = "", *,
              severity: Severity | str = Severity.INFO, service: str | None = None, tags: Sequence[str] = (),
              metadata: Mapping[str, Any] | None = None, content_free: bool | None = None,
+             click: str | None = None, actions: str | None = None,
              cooldown: timedelta | float | None = None, now: datetime | None = None) -> SendResult:
         """Deliver ``alert``, or a new one built from ``key`` (the first positional) and ``title``.
 
@@ -254,7 +255,8 @@ class AlertManager:
         is the clock reading for quiet hours and the cooldown window, so tests can move time.
         """
         moment = _aware(now) if now is not None else self._now()
-        item = self._coerce(alert, title, message, severity, service, tags, metadata, content_free, moment)
+        item = self._coerce(alert, title, message, severity, service, tags, metadata, content_free, click, actions,
+                            moment)
         window = self.cooldown if cooldown is None else _as_timedelta(cooldown)
         with self._lock:
             decision, routes = self._decide(item, moment, window)
@@ -284,9 +286,10 @@ class AlertManager:
 
     def _coerce(self, alert: Alert | str, title: str | None, message: str, severity: Severity | str,
                 service: str | None, tags: Sequence[str], metadata: Mapping[str, Any] | None,
-                content_free: bool | None, moment: datetime) -> Alert:
+                content_free: bool | None, click: str | None, actions: str | None, moment: datetime) -> Alert:
         if isinstance(alert, Alert):
-            if title is not None or message or tags or metadata or service is not None or content_free is not None:
+            if (title is not None or message or tags or metadata or service is not None or content_free is not None
+                    or click is not None or actions is not None):
                 raise TypeError("pass an Alert or the key and fields, not both")
             service_name = alert.service or self.service
             if service_name == alert.service and alert.created_at == moment:
@@ -297,7 +300,8 @@ class AlertManager:
         return Alert(key=alert, title=title, message=message, severity=severity,
                      service=service if service is not None else self.service, tags=tuple(tags),
                      metadata=dict(metadata or {}), created_at=moment,
-                     content_free=True if content_free is None else content_free)
+                     content_free=True if content_free is None else content_free,
+                     click=click, actions=actions)
 
     @classmethod
     def from_env(cls, *, channels: Sequence[Channel] | None = None, routes: Sequence[Route] | None = None,

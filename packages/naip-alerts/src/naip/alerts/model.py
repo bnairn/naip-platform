@@ -5,7 +5,7 @@ history file is plain JSON a restarted container can read back.
 
 ``content_free`` defaults on. Channels then send the title, severity, service, key and tags, and
 history stores no message or metadata. Put counts and ids in the title; leave prompts, model output
-and user data out.
+and user data out. ``click`` and ``actions`` are ntfy notification chrome, sent like the title.
 """
 
 from __future__ import annotations
@@ -58,6 +58,16 @@ def _tags(value: Any) -> tuple[str, ...]:
     return tuple(str(tag) for tag in value)
 
 
+def _optional_header(value: Any, name: str) -> str | None:
+    """A single-line ntfy header value, or None when unset."""
+    if value is None:
+        return None
+    if not isinstance(value, str):
+        raise TypeError(f"alert {name} must be a string")
+    cleaned = value.replace("\r", " ").replace("\n", " ").strip()
+    return cleaned or None
+
+
 @dataclass(frozen=True)
 class Alert:
     """One page. ``key`` is the dedupe identity; ``title`` is the operational label channels show."""
@@ -71,6 +81,8 @@ class Alert:
     metadata: dict[str, Any] = field(default_factory=dict)
     created_at: datetime = field(default_factory=lambda: datetime.now(UTC))
     content_free: bool = True
+    click: str | None = None
+    actions: str | None = None
 
     def __post_init__(self) -> None:
         if not isinstance(self.key, str) or not self.key.strip():
@@ -87,6 +99,8 @@ class Alert:
         object.__setattr__(self, "metadata", dict(self.metadata))
         object.__setattr__(self, "created_at", _aware(self.created_at))
         object.__setattr__(self, "content_free", bool(self.content_free))
+        object.__setattr__(self, "click", _optional_header(self.click, "click"))
+        object.__setattr__(self, "actions", _optional_header(self.actions, "actions"))
 
     @property
     def wire_message(self) -> str:

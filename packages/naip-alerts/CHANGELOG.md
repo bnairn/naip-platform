@@ -4,6 +4,11 @@
 - `AlertManager.send()` emits one content-free `alert` event, or a `kill` event when the alert is tagged
   `kill-switch`, if naip-obs is installed and events are on. The event carries the key, severity, status
   and tags, never the title or the message. naip-obs stays optional: without it, send is unchanged.
+- `NtfyChannel` sends ntfy `Click` and `Actions` headers. Set them on the channel, on `Alert.click` /
+  `Alert.actions`, on `AlertManager.send(..., click=, actions=)`, or in `metadata["click"]` /
+  `metadata["actions"]` (the keys SWON already uses). Per-alert values override the channel defaults.
+  They are sent even when the alert is content-free, like the title. `NtfyChannel.auth_headers()` and
+  `NtfyChannel.post()` are public so an app need not read `_auth` or `naip.alerts._http`.
 
 ## 0.2.0 (2026-12-15)
 - Published to PyPI (NP-0017), with package metadata: README, MIT license, source and changelog links.

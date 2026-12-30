@@ -192,9 +192,11 @@ It does not emit events (see the `eval` note above).
 
 Pages and a dead-man's switch. Standard library only (`_http.py` wraps `urllib`).
 
-- `channels.py`: `NtfyChannel`, `SlackWebhookChannel`, `ConsoleChannel`, `MemoryChannel`, `CompositeChannel`.
+- `channels.py`: `NtfyChannel` (including ntfy `Click` and `Actions` headers, `auth_headers()` and `post()`),
+  `SlackWebhookChannel`, `ConsoleChannel`, `MemoryChannel`, `CompositeChannel`.
 - `manager.py`: `AlertManager.from_env()`, `send()`, `QuietHours`, `Route`. Quiet hours hold non-critical alerts;
   critical still pages. `content_free` is on by default: the message body is neither sent nor written to history.
+  `send()` also takes `click` and `actions` for ntfy.
 - `history.py`: `JsonlHistoryStore` (append-only JSONL, so the log and cooldowns survive a restart),
   `InMemoryHistoryStore`.
 - `heartbeat.py`: `HeartbeatClient.from_env()` (`NAIP_HEARTBEAT_URL`; unset means a no-op), `.track()` pings
