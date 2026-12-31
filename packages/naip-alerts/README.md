@@ -4,7 +4,7 @@ Pages and a dead-man's-switch heartbeat for Nairn AI Projects. No required depen
 stdlib `urllib.request`. Message text stays off the wire unless you opt in (`content_free` defaults on).
 
 ```bash
-uv add "naip-alerts>=0.2.0,<0.3"
+uv add "naip-alerts>=0.3.0,<0.4"
 ```
 
 ## Two lines

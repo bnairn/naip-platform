@@ -260,7 +260,7 @@ def test_heartbeat_without_naip_alerts_is_skipped(monkeypatch) -> None:
 
 def test_systemd_unit_adds_naip_alerts() -> None:
     service = (UNITS / "naip-uptime.service").read_text(encoding="utf-8")
-    assert '--with "naip-alerts>=0.2.0,<0.3"' in service and "python3 -I" in service
+    assert '--with "naip-alerts>=0.3.0,<0.4"' in service and "python3 -I" in service
 
 
 def test_systemd_units_run_the_installed_script_every_five_minutes() -> None:
