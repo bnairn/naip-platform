@@ -1,6 +1,6 @@
 # naip-alerts changelog
 
-## Unreleased
+## 0.3.0 (2026-12-31)
 - `AlertManager.send()` emits one content-free `alert` event, or a `kill` event when the alert is tagged
   `kill-switch`, if naip-obs is installed and events are on. The event carries the key, severity, status
   and tags, never the title or the message. naip-obs stays optional: without it, send is unchanged.

@@ -1475,7 +1475,7 @@ requires-dist = [
 
 [[package]]
 name = "naip-alerts"
-version = "0.2.0"
+version = "0.3.0"
 source = { editable = "packages/naip-alerts" }
 dependencies = [
     { name = "naip-config" },
