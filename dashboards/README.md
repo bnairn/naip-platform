@@ -68,8 +68,10 @@ overwrites Grafana with the older dashboards and alert rules.
    grant org-wide Editor or Admin.
 5. Add a token on that service account. Record the expiry. Do not paste the token into the repo,
    an issue, or a pull request.
-6. In GitHub, open `bnairn/naip-platform`, then Settings, then Environments. Create `grafana-apply`.
-   Limit deployment branches to `main`. Add the environment secrets `GRAFANA_URL` (the stack URL,
+6. Before this workflow is merged, in GitHub open `bnairn/naip-platform`, then Settings, then
+   Environments. Create `grafana-apply` and limit deployment branches to `main`. If the environment
+   does not exist, the first run creates it with no branch restriction. Add the environment secrets
+   `GRAFANA_URL` (the stack URL,
    `https://<stack>.grafana.net`) and `GRAFANA_SA_TOKEN` (the service-account token). If no ntfy
    contact point exists yet, also add `NAIP_ALERT_NTFY_URL`, and `NAIP_ALERT_NTFY_TOKEN` if that
    topic needs a token. The existing ntfy contact point is reused when Grafana already has one.

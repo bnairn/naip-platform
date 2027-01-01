@@ -51,6 +51,9 @@ uv run --locked python scripts/verify.py   # release metadata: changelog heading
 
 ## Guardrails
 
+- **Merging a `dashboards/` change applies it to production Grafana** (`grafana-apply.yml`). A PR that
+  changes `LIVE_ALERTS_PAUSED`, the notification policy, the contact point or the rule set (adds, removes
+  or changes alert conditions) is `needs-approval`. Bryan merges it. Dashboard panel changes merge normally.
 - **Change a package's `version` only in a release PR. Merging it releases the package.**
   `release.yml` runs on every push to `main` that touches `packages/naip-*/pyproject.toml`. It tags each
   package version that has no `<pkg>-v<version>` tag yet, publishes a GitHub Release from the changelog,
