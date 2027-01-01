@@ -320,7 +320,7 @@
      "refId": "A",
      "queryType": "instant",
      "relativeTimeRange": {
-      "from": 28800,
+      "from": 54000,
       "to": 0
      },
      "datasourceUid": "grafanacloud-logs",
@@ -329,7 +329,7 @@
        "type": "loki",
        "uid": "grafanacloud-logs"
       },
-      "expr": "sum(count_over_time({service_namespace=\"naip\"} | event=\"run\" | workload=\"naip-invest\" | environment=\"paper\" | name=\"plan\" | status=\"ok\" [8h])) or vector(0)",
+      "expr": "sum(count_over_time({service_namespace=\"naip\"} | event=\"run\" | workload=\"naip-invest\" | environment=\"paper\" | name=\"plan\" | status=\"ok\" [15h])) or vector(0)",
       "instant": true,
       "intervalMs": 1000,
       "maxDataPoints": 43200,
@@ -436,7 +436,7 @@
      "refId": "A",
      "queryType": "instant",
      "relativeTimeRange": {
-      "from": 28800,
+      "from": 36000,
       "to": 0
      },
      "datasourceUid": "grafanacloud-logs",
@@ -445,7 +445,7 @@
        "type": "loki",
        "uid": "grafanacloud-logs"
       },
-      "expr": "sum(count_over_time({service_namespace=\"naip\"} | event=\"run\" | workload=\"naip-invest\" | environment=\"paper\" | name=\"plan-core\" | status=\"ok\" [8h])) or vector(0)",
+      "expr": "sum(count_over_time({service_namespace=\"naip\"} | event=\"run\" | workload=\"naip-invest\" | environment=\"paper\" | name=\"plan-core\" | status=\"ok\" [10h])) or vector(0)",
       "instant": true,
       "intervalMs": 1000,
       "maxDataPoints": 43200,
@@ -668,7 +668,7 @@
      "refId": "A",
      "queryType": "instant",
      "relativeTimeRange": {
-      "from": 28800,
+      "from": 32400,
       "to": 0
      },
      "datasourceUid": "grafanacloud-logs",
@@ -677,7 +677,7 @@
        "type": "loki",
        "uid": "grafanacloud-logs"
       },
-      "expr": "sum(count_over_time({service_namespace=\"naip\"} | event=\"run\" | workload=\"naip-invest\" | environment=\"paper\" | name=\"report\" | status=\"ok\" [8h])) or vector(0)",
+      "expr": "sum(count_over_time({service_namespace=\"naip\"} | event=\"run\" | workload=\"naip-invest\" | environment=\"paper\" | name=\"report\" | status=\"ok\" [9h])) or vector(0)",
       "instant": true,
       "intervalMs": 1000,
       "maxDataPoints": 43200,
@@ -784,7 +784,7 @@
      "refId": "A",
      "queryType": "instant",
      "relativeTimeRange": {
-      "from": 28800,
+      "from": 54000,
       "to": 0
      },
      "datasourceUid": "grafanacloud-logs",
@@ -793,7 +793,7 @@
        "type": "loki",
        "uid": "grafanacloud-logs"
       },
-      "expr": "sum(count_over_time({service_namespace=\"naip\"} | event=\"run\" | workload=\"naip-invest\" | environment=\"live\" | name=\"plan\" | status=\"ok\" [8h])) or vector(0)",
+      "expr": "sum(count_over_time({service_namespace=\"naip\"} | event=\"run\" | workload=\"naip-invest\" | environment=\"live\" | name=\"plan\" | status=\"ok\" [15h])) or vector(0)",
       "instant": true,
       "intervalMs": 1000,
       "maxDataPoints": 43200,
@@ -900,7 +900,7 @@
      "refId": "A",
      "queryType": "instant",
      "relativeTimeRange": {
-      "from": 28800,
+      "from": 36000,
       "to": 0
      },
      "datasourceUid": "grafanacloud-logs",
@@ -909,7 +909,7 @@
        "type": "loki",
        "uid": "grafanacloud-logs"
       },
-      "expr": "sum(count_over_time({service_namespace=\"naip\"} | event=\"run\" | workload=\"naip-invest\" | environment=\"live\" | name=\"plan-core\" | status=\"ok\" [8h])) or vector(0)",
+      "expr": "sum(count_over_time({service_namespace=\"naip\"} | event=\"run\" | workload=\"naip-invest\" | environment=\"live\" | name=\"plan-core\" | status=\"ok\" [10h])) or vector(0)",
       "instant": true,
       "intervalMs": 1000,
       "maxDataPoints": 43200,
@@ -1132,7 +1132,7 @@
      "refId": "A",
      "queryType": "instant",
      "relativeTimeRange": {
-      "from": 28800,
+      "from": 32400,
       "to": 0
      },
      "datasourceUid": "grafanacloud-logs",
@@ -1141,7 +1141,7 @@
        "type": "loki",
        "uid": "grafanacloud-logs"
       },
-      "expr": "sum(count_over_time({service_namespace=\"naip\"} | event=\"run\" | workload=\"naip-invest\" | environment=\"live\" | name=\"report\" | status=\"ok\" [8h])) or vector(0)",
+      "expr": "sum(count_over_time({service_namespace=\"naip\"} | event=\"run\" | workload=\"naip-invest\" | environment=\"live\" | name=\"report\" | status=\"ok\" [9h])) or vector(0)",
       "instant": true,
       "intervalMs": 1000,
       "maxDataPoints": 43200,
@@ -1537,13 +1537,13 @@
     "kind": "daily",
     "at": "09:45",
     "grace_min": 30,
-    "lookback_s": 28800
+    "lookback_s": 54000
    },
    "plan-core": {
     "kind": "daily",
     "at": "14:30",
     "grace_min": 30,
-    "lookback_s": 28800
+    "lookback_s": 36000
    },
    "watch": {
     "kind": "interval",
@@ -1557,14 +1557,15 @@
     "kind": "daily",
     "at": "16:15",
     "grace_min": 30,
-    "lookback_s": 28800
+    "lookback_s": 32400
    }
   },
   "environments": [
    "paper",
    "live"
   ],
-  "livePaused": "Live rules are committed paused. Unpause them when the live schedulers start, otherwise a stopped live watch or plan job will not page.",
+  "livePaused": true,
+  "liveUnpause": "Set LIVE_ALERTS_PAUSED = False in dashboards/alerts.py, run python dashboards/build.py, apply, and verify the live rules are unpaused. Set it True again and apply to re-pause.",
   "holidays": "Market holidays are not muted. Each job still runs on a weekday holiday and emits a successful run event after skipping the closed session, so a missed holiday run still pages.",
   "watchHours": "watch is scheduled every 5 minutes from 09:00 to 15:55 America/New_York, not 09:30-16:00. Closed-session runs still emit status=ok."
  }

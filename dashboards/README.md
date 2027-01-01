@@ -70,10 +70,10 @@ minutes 09:00–15:55, `report` 16:15. The same windows apply to both environmen
 
 | Rule | Fires when |
 |---|---|
-| `naip-invest paper plan missed` | No successful paper `plan` run in the last 8 hours, after 10:15 ET on a weekday |
-| `naip-invest paper plan-core missed` | No successful paper `plan-core` run in the last 8 hours, after 15:00 ET on a weekday |
+| `naip-invest paper plan missed` | No successful paper `plan` run in the last 15 hours, after 10:15 ET on a weekday |
+| `naip-invest paper plan-core missed` | No successful paper `plan-core` run in the last 10 hours, after 15:00 ET on a weekday |
 | `naip-invest paper watch missed` | No successful paper `watch` run in the last 15 minutes, 09:15–16:10 ET on a weekday |
-| `naip-invest paper report missed` | No successful paper `report` run in the last 8 hours, after 16:45 ET on a weekday |
+| `naip-invest paper report missed` | No successful paper `report` run in the last 9 hours, after 16:45 ET on a weekday |
 | `naip-invest paper job failed` | Any of those four paper jobs emitted `status=error` in the last 15 minutes, 09:00–17:00 ET on a weekday |
 | `naip-invest live plan missed` | Same window as paper `plan`, for `environment=live`. Committed paused. |
 | `naip-invest live plan-core missed` | Same window as paper `plan-core`, for `environment=live`. Committed paused. |
@@ -81,8 +81,19 @@ minutes 09:00–15:55, `report` 16:15. The same windows apply to both environmen
 | `naip-invest live report missed` | Same window as paper `report`, for `environment=live`. Committed paused. |
 | `naip-invest live job failed` | Same window as the paper failed-job rule, for `environment=live`. Committed paused. |
 
-Unpause the live rules when the live schedulers start. Until then a live job that stops would not page,
-and applying the paused rules does not page just because live has not run yet.
+Live rules follow `LIVE_ALERTS_PAUSED` in `dashboards/alerts.py`. The committed value is `True`.
+Do not unpause them in the Grafana UI: the next `--apply` writes the committed pause state.
+
+Unpause, after the live schedulers exist:
+
+1. Set `LIVE_ALERTS_PAUSED = False`.
+2. Run `python dashboards/build.py` and commit the regenerated `alerts.json` if this is a lasting change.
+3. Apply with Bryan's Grafana credentials.
+4. Verify each `naip-invest live …` rule is unpaused.
+
+Re-pause on rollback: set `LIVE_ALERTS_PAUSED = True`, regenerate, apply, and verify the live rules are paused again.
+
+Until the live rules are unpaused, a stopped live job will not page. Applying the paused rules does not page just because live has not run yet.
 
 Missed-run rules treat no data as Alerting. The failed-run rule treats no data as OK (no error events).
 Query errors alert on every rule. Mute timings silence ntfy outside those weekday windows; the rules

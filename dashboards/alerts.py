@@ -8,8 +8,10 @@ Jobs (naip-invest `jobs.py` / Cloud Scheduler, America/New_York, Monday-Friday):
 
 Each run emits a naip-obs `run` event: workload `naip-invest`, environment `paper` or `live`,
 `name` = the job, `status` `ok` or `error`. Holiday skips still emit `status=ok`.
-Live rules are committed paused so applying them before the live jobs exist does not page.
-Unpause them when the live schedulers start.
+Live rules follow LIVE_ALERTS_PAUSED. The committed default is paused, so applying them
+before the live jobs exist does not page. To unpause: set LIVE_ALERTS_PAUSED = False,
+run `python dashboards/build.py`, apply, and verify the live rules are unpaused. To roll
+back, set it True again, regenerate, and apply.
 
     python dashboards/build.py            # writes dashboards/alerts.json with the dashboards
     python dashboards/build.py --apply    # also provisions alerts (GRAFANA_URL, GRAFANA_SA_TOKEN)
@@ -38,15 +40,20 @@ NTFY_URL_ENV = "NAIP_ALERT_NTFY_URL"
 NTFY_TOKEN_ENV = "NAIP_ALERT_NTFY_TOKEN"
 TZ = "America/New_York"
 JOBS = ("plan", "plan-core", "watch", "report")
+# Single switch for every live rule. True keeps live alerts paused. Set False, regenerate
+# alerts.json, and apply only after the live schedulers exist. Set True again to re-pause.
+LIVE_ALERTS_PAUSED = True
+DAY_END = "23:59"
 
-# Paper Cloud Scheduler (naip-invest scripts/deploy/paper.sh). Grace covers the job timeout plus
-# scheduler jitter: plan 900s, the others 600s/240s.
+# Cloud Scheduler (naip-invest scripts/deploy/paper.sh). Grace covers the job timeout plus
+# scheduler jitter: plan 900s, the others 600s/240s. Daily lookbacks must still include that
+# day's success at 23:59 ET, and must not reach the previous weekday's run.
 SCHEDULE = {
-    "plan": {"kind": "daily", "at": "09:45", "grace_min": 30, "lookback_s": 8 * 3600},
-    "plan-core": {"kind": "daily", "at": "14:30", "grace_min": 30, "lookback_s": 8 * 3600},
+    "plan": {"kind": "daily", "at": "09:45", "grace_min": 30, "lookback_s": 15 * 3600},
+    "plan-core": {"kind": "daily", "at": "14:30", "grace_min": 30, "lookback_s": 10 * 3600},
     "watch": {"kind": "interval", "every_min": 5, "start": "09:00", "end": "15:55",
               "grace_min": 15, "lookback_s": 15 * 60},
-    "report": {"kind": "daily", "at": "16:15", "grace_min": 30, "lookback_s": 8 * 3600},
+    "report": {"kind": "daily", "at": "16:15", "grace_min": 30, "lookback_s": 9 * 3600},
 }
 
 
@@ -234,7 +241,7 @@ def missed_rules() -> list[dict]:
                          "Missing Loki data also alerts."),
                 job=job,
                 environment=environment,
-                paused=environment == "live",
+                paused=environment == "live" and LIVE_ALERTS_PAUSED,
             ))
     return rules
 
@@ -251,7 +258,7 @@ def failed_rule(environment: str = ENVIRONMENT) -> dict:
         mute=_uid(environment, "failed-window"),
         summary=f"A naip-invest {environment} job emitted a run event with status=error.",
         environment=environment,
-        paused=environment == "live",
+        paused=environment == "live" and LIVE_ALERTS_PAUSED,
     )
 
 
@@ -292,9 +299,10 @@ def bundle() -> dict:
             "jobs": list(JOBS),
             "schedule": SCHEDULE,
             "environments": list(ENVIRONMENTS),
-            "livePaused": (
-                "Live rules are committed paused. Unpause them when the live schedulers start, "
-                "otherwise a stopped live watch or plan job will not page."
+            "livePaused": LIVE_ALERTS_PAUSED,
+            "liveUnpause": (
+                "Set LIVE_ALERTS_PAUSED = False in dashboards/alerts.py, run python dashboards/build.py, "
+                "apply, and verify the live rules are unpaused. Set it True again and apply to re-pause."
             ),
             "holidays": (
                 "Market holidays are not muted. Each job still runs on a weekday holiday "
@@ -342,7 +350,7 @@ class Grafana:
         req = urllib.request.Request(
             f"{self.url}{path}", data=data, method=method,
             headers={"Authorization": f"Bearer {self.token}", "Content-Type": "application/json",
-                     "Accept": "application/json"})
+                     "Accept": "application/json", "X-Disable-Provenance": "true"})
         try:
             with urllib.request.urlopen(req, timeout=30) as resp:
                 raw = resp.read()

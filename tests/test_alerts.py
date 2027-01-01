@@ -43,7 +43,7 @@ def test_one_missed_rule_per_job_and_one_failed_rule():
             assert rule["data"][2]["model"]["conditions"][0]["evaluator"]["type"] == "lt"
             mute = f"naip-invest-{job}-window" if environment == "paper" else f"naip-invest-live-{job}-window"
             assert rule["notification_settings"]["mute_time_intervals"] == [mute]
-            assert rule["isPaused"] is (environment == "live")
+            assert rule["isPaused"] is (environment == "live" and alerts.LIVE_ALERTS_PAUSED)
         failed_uid = "naip-invest-jobs-failed" if environment == "paper" else "naip-invest-live-jobs-failed"
         failed = rules[failed_uid]
         expr = failed["data"][0]["model"]["expr"]
@@ -53,7 +53,7 @@ def test_one_missed_rule_per_job_and_one_failed_rule():
         assert failed["noDataState"] == "OK"
         assert failed["execErrState"] == "Alerting"
         assert failed["data"][2]["model"]["conditions"][0]["evaluator"]["type"] == "gt"
-        assert failed["isPaused"] is (environment == "live")
+        assert failed["isPaused"] is (environment == "live" and alerts.LIVE_ALERTS_PAUSED)
 
 
 def test_mute_timings_are_weekday_windows_in_new_york():
@@ -66,6 +66,49 @@ def test_mute_timings_are_weekday_windows_in_new_york():
     weekday_times = [i["times"][0] for i in watch if i.get("times")]
     assert {"start_time": "00:00", "end_time": "09:15"} in weekday_times
     assert {"start_time": "16:10", "end_time": "23:59"} in weekday_times
+    live_plan = timings["naip-invest-live-plan-window"]["time_intervals"]
+    assert {"weekdays": ["saturday", "sunday"], "location": "America/New_York"} in live_plan
+    live_starts = [i["times"][0]["end_time"] for i in live_plan
+                   if i.get("times") and i["times"][0]["start_time"] == "00:00"]
+    assert live_starts == ["10:15"]
+    live_watch = timings["naip-invest-live-watch-window"]["time_intervals"]
+    live_watch_times = [i["times"][0] for i in live_watch if i.get("times")]
+    assert {"start_time": "00:00", "end_time": "09:15"} in live_watch_times
+    assert {"start_time": "16:10", "end_time": "23:59"} in live_watch_times
+    assert "naip-invest-live-failed-window" in timings
+
+
+def _minutes(hhmm: str) -> int:
+    hours, mins = (int(part) for part in hhmm.split(":"))
+    return hours * 60 + mins
+
+
+def test_daily_lookback_covers_the_rest_of_the_day_without_yesterday():
+    day_end = _minutes("23:59")
+    for job, spec in alerts.SCHEDULE.items():
+        if spec["kind"] != "daily":
+            continue
+        ran = _minutes(spec["at"])
+        lookback_min = spec["lookback_s"] // 60
+        # At 23:59 the lookback must still include today's scheduled success.
+        assert day_end - lookback_min <= ran, job
+        # The same lookback must not reach yesterday's run, 24 hours earlier.
+        assert lookback_min < 24 * 60, job
+        assert day_end - lookback_min > ran - 24 * 60, job
+        rule = next(r for r in alerts.rules() if r["uid"] == f"naip-invest-{job}-missed")
+        window = f"{lookback_min // 60}h" if lookback_min % 60 == 0 else f"{lookback_min}m"
+        assert f"[{window}]" in rule["data"][0]["model"]["expr"]
+        assert rule["data"][0]["relativeTimeRange"]["from"] == spec["lookback_s"]
+
+
+def test_live_pause_follows_the_explicit_setting(monkeypatch):
+    assert alerts.LIVE_ALERTS_PAUSED is True
+    assert all(rule["isPaused"] for rule in alerts.rules() if rule["labels"]["environment"] == "live")
+    monkeypatch.setattr(alerts, "LIVE_ALERTS_PAUSED", False)
+    live = [rule for rule in alerts.rules() if rule["labels"]["environment"] == "live"]
+    paper = [rule for rule in alerts.rules() if rule["labels"]["environment"] == "paper"]
+    assert live and all(rule["isPaused"] is False for rule in live)
+    assert all(rule["isPaused"] is False for rule in paper)
 
 
 def test_alerts_json_has_no_secrets_or_topic_urls():
@@ -114,6 +157,8 @@ class FakeGrafana:
     def urlopen(self, req, timeout=30):
         method, path = req.get_method(), req.full_url.split("grafana.test", 1)[-1]
         self.calls.append((method, path))
+        self.headers = getattr(self, "headers", [])
+        self.headers.append(req.get_header("X-disable-provenance"))
         body = json.loads(req.data.decode()) if req.data else None
         if path == "/api/v1/provisioning/contact-points" and method == "GET":
             return _Resp(self.contact_points)
@@ -174,6 +219,7 @@ def test_apply_reuses_existing_ntfy_contact_point(monkeypatch):
     assert "ops-email" in receivers and "Bryan ntfy" in receivers
     assert fake.folder["uid"] == alerts.FOLDER_UID
     assert ("POST", "/api/v1/provisioning/contact-points") not in fake.calls
+    assert fake.headers and all(value == "true" for value in fake.headers)
 
 
 def test_apply_creates_contact_point_from_env_without_printing_secrets(monkeypatch, capsys):
