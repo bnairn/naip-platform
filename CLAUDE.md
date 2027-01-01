@@ -22,7 +22,8 @@ uv run --locked python scripts/verify.py   # release metadata: changelog heading
 - `python3 dashboards/build.py` regenerates `dashboards/*.json` and `dashboards/alerts.json`; commit
   them with any change to `build.py` or `alerts.py`. `--apply` uploads dashboards and provisions the
   naip-invest paper job alerts; it needs Bryan's credentials: don't run it.
-  Import and apply steps: `dashboards/README.md`.
+  Import and apply steps: `dashboards/README.md`. Live naip-invest rules are in the same file and stay
+  paused until the live schedulers start.
 - `python3 scripts/release.py detect-releases` lists package versions that have no tag on origin yet.
   It is read-only. Don't run `cut-releases`.
 

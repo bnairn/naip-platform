@@ -28,25 +28,32 @@ def test_committed_alerts_json_matches_alerts_py():
 
 def test_one_missed_rule_per_job_and_one_failed_rule():
     rules = {r["uid"]: r for r in alerts.rules()}
-    for job in alerts.JOBS:
-        rule = rules[f"naip-invest-{job}-missed"]
-        expr = rule["data"][0]["model"]["expr"]
-        assert f'name="{job}"' in expr
-        assert 'status="ok"' in expr
-        assert 'workload="naip-invest"' in expr
-        assert 'environment="paper"' in expr
-        assert "or vector(0)" in expr
-        assert rule["noDataState"] == "Alerting"
-        assert rule["execErrState"] == "Alerting"
-        assert rule["data"][2]["model"]["conditions"][0]["evaluator"]["type"] == "lt"
-        assert rule["notification_settings"]["mute_time_intervals"] == [f"naip-invest-{job}-window"]
-    failed = rules["naip-invest-jobs-failed"]
-    expr = failed["data"][0]["model"]["expr"]
-    assert 'status="error"' in expr
-    assert "plan-core" in expr and "watch" in expr
-    assert failed["noDataState"] == "OK"
-    assert failed["execErrState"] == "Alerting"
-    assert failed["data"][2]["model"]["conditions"][0]["evaluator"]["type"] == "gt"
+    for environment in alerts.ENVIRONMENTS:
+        for job in alerts.JOBS:
+            uid = f"naip-invest-{job}-missed" if environment == "paper" else f"naip-invest-live-{job}-missed"
+            rule = rules[uid]
+            expr = rule["data"][0]["model"]["expr"]
+            assert f'name="{job}"' in expr
+            assert 'status="ok"' in expr
+            assert 'workload="naip-invest"' in expr
+            assert f'environment="{environment}"' in expr
+            assert "or vector(0)" in expr
+            assert rule["noDataState"] == "Alerting"
+            assert rule["execErrState"] == "Alerting"
+            assert rule["data"][2]["model"]["conditions"][0]["evaluator"]["type"] == "lt"
+            mute = f"naip-invest-{job}-window" if environment == "paper" else f"naip-invest-live-{job}-window"
+            assert rule["notification_settings"]["mute_time_intervals"] == [mute]
+            assert rule["isPaused"] is (environment == "live")
+        failed_uid = "naip-invest-jobs-failed" if environment == "paper" else "naip-invest-live-jobs-failed"
+        failed = rules[failed_uid]
+        expr = failed["data"][0]["model"]["expr"]
+        assert 'status="error"' in expr
+        assert f'environment="{environment}"' in expr
+        assert "plan-core" in expr and "watch" in expr
+        assert failed["noDataState"] == "OK"
+        assert failed["execErrState"] == "Alerting"
+        assert failed["data"][2]["model"]["conditions"][0]["evaluator"]["type"] == "gt"
+        assert failed["isPaused"] is (environment == "live")
 
 
 def test_mute_timings_are_weekday_windows_in_new_york():

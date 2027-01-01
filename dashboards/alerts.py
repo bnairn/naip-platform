@@ -1,13 +1,15 @@
-"""Grafana alert rules for naip-invest paper jobs, as code.
+"""Grafana alert rules for naip-invest paper and live jobs, as code.
 
-Jobs (naip-invest `jobs.py` / paper Cloud Scheduler, America/New_York, Monday-Friday):
+Jobs (naip-invest `jobs.py` / Cloud Scheduler, America/New_York, Monday-Friday):
   plan       09:45  RunContext name `plan`
   plan-core  14:30  RunContext name `plan-core`
   watch      every 5 minutes 09:00-15:55  RunContext name `watch`
   report     16:15  RunContext name `report`
 
-Each run emits a naip-obs `run` event: workload `naip-invest`, environment `paper`, `name` = the job,
-`status` `ok` or `error`. Holiday skips still emit `status=ok`.
+Each run emits a naip-obs `run` event: workload `naip-invest`, environment `paper` or `live`,
+`name` = the job, `status` `ok` or `error`. Holiday skips still emit `status=ok`.
+Live rules are committed paused so applying them before the live jobs exist does not page.
+Unpause them when the live schedulers start.
 
     python dashboards/build.py            # writes dashboards/alerts.json with the dashboards
     python dashboards/build.py --apply    # also provisions alerts (GRAFANA_URL, GRAFANA_SA_TOKEN)
@@ -27,6 +29,7 @@ DS = {"type": "loki", "uid": DS_UID}
 SEL = '{service_namespace="naip"}'
 WORKLOAD = "naip-invest"
 ENVIRONMENT = "paper"
+ENVIRONMENTS = ("paper", "live")
 FOLDER_UID = "naip-alerts"
 FOLDER_TITLE = "naip alerts"
 RULE_GROUP = "naip-invest-paper-jobs"
@@ -53,8 +56,18 @@ def _add_minutes(hhmm: str, minutes: int) -> str:
     return f"{total // 60:02d}:{total % 60:02d}"
 
 
-def _run_selector(job: str | None = None, status: str | None = None) -> str:
-    parts = [SEL, '| event="run"', f'| workload="{WORKLOAD}"', f'| environment="{ENVIRONMENT}"']
+def _rule_group(environment: str) -> str:
+    return f"naip-invest-{environment}-jobs"
+
+
+def _uid(environment: str, name: str) -> str:
+    if environment == "paper":
+        return f"naip-invest-{name}"
+    return f"naip-invest-{environment}-{name}"
+
+
+def _run_selector(job: str | None = None, status: str | None = None, environment: str = ENVIRONMENT) -> str:
+    parts = [SEL, '| event="run"', f'| workload="{WORKLOAD}"', f'| environment="{environment}"']
     if job:
         parts.append(f'| name="{job}"')
     else:
@@ -64,14 +77,14 @@ def _run_selector(job: str | None = None, status: str | None = None) -> str:
     return " ".join(parts)
 
 
-def missed_query(job: str) -> str:
+def missed_query(job: str, environment: str = ENVIRONMENT) -> str:
     lookback = SCHEDULE[job]["lookback_s"]
     window = f"{lookback // 60}m" if lookback % 3600 else f"{lookback // 3600}h"
-    return f'sum(count_over_time({_run_selector(job, "ok")} [{window}])) or vector(0)'
+    return f'sum(count_over_time({_run_selector(job, "ok", environment)} [{window}])) or vector(0)'
 
 
-def failed_query() -> str:
-    return f'sum(count_over_time({_run_selector(status="error")} [15m])) or vector(0)'
+def failed_query(environment: str = ENVIRONMENT) -> str:
+    return f'sum(count_over_time({_run_selector(status="error", environment=environment)} [15m])) or vector(0)'
 
 
 def _loki_query(expr: str, lookback_s: int) -> dict:
@@ -135,26 +148,28 @@ def _threshold(op: str, value: float) -> dict:
 
 
 def _rule(*, uid: str, title: str, expr: str, lookback_s: int, op: str, threshold: float,
-          no_data: str, mute: str, summary: str, job: str | None = None) -> dict:
+          no_data: str, mute: str, summary: str, job: str | None = None,
+          environment: str = ENVIRONMENT, paused: bool = False) -> dict:
+    group = _rule_group(environment)
     labels = {
         "workload": WORKLOAD,
-        "environment": ENVIRONMENT,
+        "environment": environment,
         "severity": "critical",
-        "alert_group": RULE_GROUP,
+        "alert_group": group,
     }
     if job:
         labels["job"] = job
     return {
         "uid": uid,
         "title": title,
-        "ruleGroup": RULE_GROUP,
+        "ruleGroup": group,
         "folderUID": FOLDER_UID,
         "orgId": 1,
         "condition": "C",
         "noDataState": no_data,
         "execErrState": "Alerting",
         "for": "5m" if job == "watch" or job is None else "0s",
-        "isPaused": False,
+        "isPaused": paused,
         "data": [_loki_query(expr, lookback_s), _reduce(), _threshold(op, threshold)],
         "labels": labels,
         "annotations": {
@@ -184,58 +199,64 @@ def mute_outside_weekdays(name: str, start: str, end: str) -> dict:
 
 def mute_timings() -> list[dict]:
     out = []
-    for job, spec in SCHEDULE.items():
-        if spec["kind"] == "daily":
-            start = _add_minutes(spec["at"], spec["grace_min"])
-            end = "23:59"
-        else:
-            start = _add_minutes(spec["start"], spec["grace_min"])
-            end = _add_minutes(spec["end"], spec["grace_min"])
-        out.append(mute_outside_weekdays(f"naip-invest-{job}-window", start, end))
-    out.append(mute_outside_weekdays("naip-invest-failed-window", "09:00", "17:00"))
+    for environment in ENVIRONMENTS:
+        for job, spec in SCHEDULE.items():
+            if spec["kind"] == "daily":
+                start = _add_minutes(spec["at"], spec["grace_min"])
+                end = "23:59"
+            else:
+                start = _add_minutes(spec["start"], spec["grace_min"])
+                end = _add_minutes(spec["end"], spec["grace_min"])
+            out.append(mute_outside_weekdays(_uid(environment, f"{job}-window"), start, end))
+        out.append(mute_outside_weekdays(_uid(environment, "failed-window"), "09:00", "17:00"))
     return out
 
 
 def missed_rules() -> list[dict]:
     rules = []
-    for job, spec in SCHEDULE.items():
-        if spec["kind"] == "daily":
-            when = f"{spec['at']} {TZ} weekdays, grace {spec['grace_min']} min"
-        else:
-            when = (f"every {spec['every_min']} min {spec['start']}-{spec['end']} {TZ} weekdays, "
-                    f"grace {spec['grace_min']} min")
-        rules.append(_rule(
-            uid=f"naip-invest-{job}-missed",
-            title=f"naip-invest paper {job} missed",
-            expr=missed_query(job),
-            lookback_s=spec["lookback_s"],
-            op="lt",
-            threshold=1,
-            no_data="Alerting",
-            mute=f"naip-invest-{job}-window",
-            summary=(f"No successful naip-invest paper `{job}` run ({when}). "
-                     "Missing Loki data also alerts."),
-            job=job,
-        ))
+    for environment in ENVIRONMENTS:
+        for job, spec in SCHEDULE.items():
+            if spec["kind"] == "daily":
+                when = f"{spec['at']} {TZ} weekdays, grace {spec['grace_min']} min"
+            else:
+                when = (f"every {spec['every_min']} min {spec['start']}-{spec['end']} {TZ} weekdays, "
+                        f"grace {spec['grace_min']} min")
+            rules.append(_rule(
+                uid=_uid(environment, f"{job}-missed"),
+                title=f"naip-invest {environment} {job} missed",
+                expr=missed_query(job, environment),
+                lookback_s=spec["lookback_s"],
+                op="lt",
+                threshold=1,
+                no_data="Alerting",
+                mute=_uid(environment, f"{job}-window"),
+                summary=(f"No successful naip-invest {environment} `{job}` run ({when}). "
+                         "Missing Loki data also alerts."),
+                job=job,
+                environment=environment,
+                paused=environment == "live",
+            ))
     return rules
 
 
-def failed_rule() -> dict:
+def failed_rule(environment: str = ENVIRONMENT) -> dict:
     return _rule(
-        uid="naip-invest-jobs-failed",
-        title="naip-invest paper job failed",
-        expr=failed_query(),
+        uid=_uid(environment, "jobs-failed"),
+        title=f"naip-invest {environment} job failed",
+        expr=failed_query(environment),
         lookback_s=15 * 60,
         op="gt",
         threshold=0,
         no_data="OK",
-        mute="naip-invest-failed-window",
-        summary="A naip-invest paper job emitted a run event with status=error.",
+        mute=_uid(environment, "failed-window"),
+        summary=f"A naip-invest {environment} job emitted a run event with status=error.",
+        environment=environment,
+        paused=environment == "live",
     )
 
 
 def rules() -> list[dict]:
-    return [*missed_rules(), failed_rule()]
+    return [*missed_rules(), *(failed_rule(environment) for environment in ENVIRONMENTS)]
 
 
 def contact_point_template() -> dict:
@@ -248,10 +269,10 @@ def contact_point_template() -> dict:
     }
 
 
-def policy_route(receiver: str) -> dict:
+def policy_route(receiver: str, environment: str = ENVIRONMENT) -> dict:
     return {
         "receiver": receiver,
-        "object_matchers": [["workload", "=", WORKLOAD], ["environment", "=", ENVIRONMENT]],
+        "object_matchers": [["workload", "=", WORKLOAD], ["environment", "=", environment]],
         "group_by": ["alertname", "job"],
         "continue": True,
     }
@@ -266,11 +287,17 @@ def bundle() -> dict:
         "muteTimings": mute_timings(),
         "rules": rules(),
         "policyRoute": policy_route(CONTACT_POINT),
+        "policyRoutes": [policy_route(CONTACT_POINT, environment) for environment in ENVIRONMENTS],
         "notes": {
             "jobs": list(JOBS),
             "schedule": SCHEDULE,
+            "environments": list(ENVIRONMENTS),
+            "livePaused": (
+                "Live rules are committed paused. Unpause them when the live schedulers start, "
+                "otherwise a stopped live watch or plan job will not page."
+            ),
             "holidays": (
-                "Market holidays are not muted. Each paper job still runs on a weekday holiday "
+                "Market holidays are not muted. Each job still runs on a weekday holiday "
                 "and emits a successful run event after skipping the closed session, so a missed "
                 "holiday run still pages."
             ),
@@ -385,16 +412,16 @@ def upsert_rule(api: Grafana, rule: dict, receiver: str) -> None:
 def merge_policy(tree: dict, receiver: str) -> dict:
     merged = dict(tree or {})
     routes = [r for r in (merged.get("routes") or []) if not _is_our_route(r)]
-    routes.append(policy_route(receiver))
+    routes.extend(policy_route(receiver, environment) for environment in ENVIRONMENTS)
     merged["routes"] = routes
     return merged
 
 
 def _is_our_route(route: dict) -> bool:
     matchers = route.get("object_matchers") or []
-    wanted = {("workload", "=", WORKLOAD), ("environment", "=", ENVIRONMENT)}
     got = {tuple(m) for m in matchers if isinstance(m, (list, tuple)) and len(m) == 3}
-    return wanted <= got
+    return any({("workload", "=", WORKLOAD), ("environment", "=", environment)} <= got
+               for environment in ENVIRONMENTS)
 
 
 def apply(url: str | None = None, token: str | None = None) -> str:
