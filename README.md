@@ -97,8 +97,8 @@ cost, runs, failures, latency) and **naip: workload detail** (one workload: cost
 jobs, LLM calls, routes, recent runs and errors, with links to the trace in Langfuse). Import steps and
 the API upload (`GRAFANA_URL` and a `GRAFANA_SA_TOKEN` from the environment, never
 committed) are in [dashboards/README.md](dashboards/README.md). The same `--apply` provisions Grafana
-alert rules that page ntfy when a naip-invest paper job (`plan`, `plan-core`, `watch`, `report`) is
-missed or fails.
+alert rules that page ntfy when a naip-invest paper or live job (`plan`, `plan-core`, `watch`, `report`) is
+missed or fails. Live rules are committed paused behind `LIVE_ALERTS_PAUSED`.
 `op run --env-file .env.op -- uv run python dashboards/build.py --apply` uploads them (`.env.op` holds
 1Password references for `GRAFANA_URL` and `GRAFANA_SA_TOKEN` in Bryan's vault). `scripts/uptime.py` checks each workload's endpoint (all but swon and naip-control, which have none) every 5 minutes from a systemd timer
 on the naip-agents VM (install steps in [deploy/vm/](deploy/vm/README.md)) and sends the result as an `uptime`

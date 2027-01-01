@@ -10,7 +10,7 @@ installed on the naip-agents VM, the uptime timer in `deploy/vm/`. It holds:
 2. A copier template (`template/`, `copier.yml`) for new apps.
 3. Release tooling (`scripts/release.py`, `releases/consumers.json`, `release.yml`, `propagate-pins.yml`).
 4. Grafana dashboards as code (`dashboards/build.py`: ecosystem, overview, workload detail), Grafana
-   alert rules for naip-invest paper jobs (`dashboards/alerts.py`), and an uptime
+   alert rules for naip-invest paper and live jobs (`dashboards/alerts.py`), and an uptime
    check (`scripts/uptime.py` on the naip-agents VM, with `uptime.yml` as a backstop).
 
 ```
@@ -23,7 +23,7 @@ installed on the naip-agents VM, the uptime timer in `deploy/vm/`. It holds:
       └──► naip-cost  events ────────────► Grafana Cloud Loki (OTLP logs) ◄── scripts/uptime.py (VM, 5 min), uptime.yml
                                                  │
                       dashboards/build.py ──► "naip: ecosystem", "naip: overview", "naip: workload detail"
-                      dashboards/alerts.py ──► Grafana rules: naip-invest paper job missed or failed → ntfy
+                      dashboards/alerts.py ──► Grafana rules: naip-invest paper and live jobs missed or failed → ntfy
                       naip-control tools/outcomes.py reads the same events (H14–H16)
    naip-evals (CI only; optional naip-cost, naip-llm)
    naip-config (no naip deps): naip-obs, naip-llm, naip-alerts, naip-neo4j and naip-embeddings read the environment through it
@@ -570,10 +570,12 @@ workflow binding, a failed read of the deployer's IAM policy, and a mapping it m
   `{service_namespace="naip"}`). The workload list is hard-coded: `ari`, `chief-of-staff`, `workgraph`,
   `n886b-twin`, `naip-invest`, `naip-control`, `swon`. The ecosystem board is the one-screen view (runs,
   failures by component, last successful run per job, LLM spend, kill-switch and alert events). Trace-id
-  columns link to Langfuse. `dashboards/alerts.py` writes `dashboards/alerts.json`: one missed-run rule
-  per naip-invest paper job (`plan`, `plan-core`, `watch`, `report`) and one failed-run rule, querying
-  `run` events (`workload=naip-invest`, `environment=paper`). Missed-run rules alert on no data. Mute
-  timings keep pages on Monday–Friday in America/New_York after each job's grace window. `--apply`
+  columns link to Langfuse. `dashboards/alerts.py` writes `dashboards/alerts.json`: paper and live rule
+  sets, each with one missed-run rule per naip-invest job (`plan`, `plan-core`, `watch`, `report`) and
+  one failed-run rule, querying `run` events (`workload=naip-invest`, `environment=paper` or
+  `environment=live`). The live set is committed paused behind `LIVE_ALERTS_PAUSED`. Missed-run rules
+  alert on no data. Mute timings keep pages on Monday–Friday in America/New_York after each job's grace
+  window. Two notification routes match those two environments. `--apply`
   uploads the dashboards and provisions the alerts with `GRAFANA_URL` and `GRAFANA_SA_TOKEN`, loaded from
   `.env.op` (1Password references only); the JSON files are committed. `--apply` reuses an existing ntfy
   contact point, or creates one from `NAIP_ALERT_NTFY_URL` / `NAIP_ALERT_NTFY_TOKEN`. Import and apply

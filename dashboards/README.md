@@ -11,8 +11,8 @@
 Workloads (the event `workload` label): `ari` (companion), `chief-of-staff`, `workgraph`, `n886b-twin`,
 `naip-invest`, `naip-control`, `swon`.
 
-`alerts.py` writes `alerts.json`: Grafana alert rules that page when a naip-invest paper job is missed
-or fails. See [Alerts](#alerts) below.
+`alerts.py` writes `alerts.json`: Grafana alert rules that page when a naip-invest paper or live job is
+missed or fails. Live rules are committed paused until the live schedulers start. See [Alerts](#alerts) below.
 
 Regenerate the JSON after any change to `build.py` or `alerts.py`:
 
@@ -63,18 +63,38 @@ Uploading overwrites UI edits. Change `build.py` or `alerts.py`, regenerate, the
 
 ## Alerts
 
-Paper naip-invest jobs emit a naip-obs `run` event (`workload=naip-invest`, `environment=paper`,
-`name` = `plan` / `plan-core` / `watch` / `report`, `status` = `ok` or `error`). Cloud Scheduler
-(America/New_York, Monday–Friday): `plan` 09:45, `plan-core` 14:30, `watch` every 5 minutes
-09:00–15:55, `report` 16:15.
+Paper and live naip-invest jobs emit a naip-obs `run` event (`workload=naip-invest`, `environment=paper`
+or `environment=live`, `name` = `plan` / `plan-core` / `watch` / `report`, `status` = `ok` or `error`).
+Cloud Scheduler (America/New_York, Monday–Friday): `plan` 09:45, `plan-core` 14:30, `watch` every 5
+minutes 09:00–15:55, `report` 16:15. The same windows apply to both environments.
 
 | Rule | Fires when |
 |---|---|
-| `naip-invest paper plan missed` | No successful `plan` run in the last 8 hours, after 10:15 ET on a weekday |
-| `naip-invest paper plan-core missed` | No successful `plan-core` run in the last 8 hours, after 15:00 ET on a weekday |
-| `naip-invest paper watch missed` | No successful `watch` run in the last 15 minutes, 09:15–16:10 ET on a weekday |
-| `naip-invest paper report missed` | No successful `report` run in the last 8 hours, after 16:45 ET on a weekday |
-| `naip-invest paper job failed` | Any of those four jobs emitted `status=error` in the last 15 minutes, 09:00–17:00 ET on a weekday |
+| `naip-invest paper plan missed` | No successful paper `plan` run in the last 15 hours, after 10:15 ET on a weekday |
+| `naip-invest paper plan-core missed` | No successful paper `plan-core` run in the last 10 hours, after 15:00 ET on a weekday |
+| `naip-invest paper watch missed` | No successful paper `watch` run in the last 15 minutes, 09:15–16:10 ET on a weekday |
+| `naip-invest paper report missed` | No successful paper `report` run in the last 9 hours, after 16:45 ET on a weekday |
+| `naip-invest paper job failed` | Any of those four paper jobs emitted `status=error` in the last 15 minutes, 09:00–17:00 ET on a weekday |
+| `naip-invest live plan missed` | Same window as paper `plan`, for `environment=live`. Committed paused. |
+| `naip-invest live plan-core missed` | Same window as paper `plan-core`, for `environment=live`. Committed paused. |
+| `naip-invest live watch missed` | Same window as paper `watch`, for `environment=live`. Committed paused. |
+| `naip-invest live report missed` | Same window as paper `report`, for `environment=live`. Committed paused. |
+| `naip-invest live job failed` | Same window as the paper failed-job rule, for `environment=live`. Committed paused. |
+
+Live rules follow `LIVE_ALERTS_PAUSED` in `dashboards/alerts.py`. The committed value is `True`.
+Do not unpause them in the Grafana UI. `--apply` does not send `X-Disable-Provenance`, so provisioned
+rules stay locked in the UI and the next apply writes the committed pause state.
+
+Unpause, after the live schedulers exist:
+
+1. Set `LIVE_ALERTS_PAUSED = False`.
+2. Run `python dashboards/build.py` and commit the regenerated `alerts.json` if this is a lasting change.
+3. Apply with Bryan's Grafana credentials.
+4. Verify each `naip-invest live …` rule is unpaused.
+
+Re-pause on rollback: set `LIVE_ALERTS_PAUSED = True`, regenerate, apply, and verify the live rules are paused again.
+
+Until the live rules are unpaused, a stopped live job will not page. Applying the paused rules does not page just because live has not run yet.
 
 Missed-run rules treat no data as Alerting. The failed-run rule treats no data as OK (no error events).
 Query errors alert on every rule. Mute timings silence ntfy outside those weekday windows; the rules
@@ -87,4 +107,4 @@ skipping the closed session, so a job that never starts still pages.
 these alerts there. If none exists, set `NAIP_ALERT_NTFY_URL` (topic URL, same name as naip-alerts)
 and optionally `NAIP_ALERT_NTFY_TOKEN`, then apply. The apply step appends `?template=grafana` so ntfy
 formats the webhook. Do not commit those values. The notification policy keeps any routes already in
-Grafana and adds one for `workload=naip-invest` and `environment=paper`.
+Grafana and adds routes for `workload=naip-invest` with `environment=paper` and `environment=live`.
