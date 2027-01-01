@@ -441,6 +441,14 @@ def workload() -> dict:
                              "keepTime": True}])
 
 
+def apply_log_line(uid: str, status: object, grafana_url: str, dashboard_path: str) -> str:
+    """CI logs get the dashboard UID and status only. A local apply may also print the Grafana URL."""
+    line = f"{uid} {status}"
+    if os.environ.get("GITHUB_ACTIONS") == "true" or os.environ.get("CI") == "true":
+        return line
+    return f"{line} {grafana_url.rstrip('/')}{dashboard_path}"
+
+
 def main() -> None:
     out = Path(__file__).parent
     boards = [ecosystem(), overview(), workload()]
@@ -455,7 +463,7 @@ def main() -> None:
                                          headers={"Authorization": f"Bearer {tok}",
                                                   "Content-Type": "application/json"})
             r = json.loads(urllib.request.urlopen(req, timeout=30).read())
-            print(d["uid"], r.get("status"), url + r.get("url", ""))
+            print(apply_log_line(d["uid"], r.get("status"), url, r.get("url", "")))
         alerts.apply(url, tok)
 
 

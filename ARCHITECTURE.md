@@ -3,7 +3,7 @@
 What is built on `main` as of 2026-12-16. For usage see the [README](README.md); for the release steps see
 [docs/RELEASING.md](docs/RELEASING.md); for why things are this way see [decisions/](decisions/README.md).
 
-naip-platform is not a service. Nothing here runs on its own except five GitHub Actions workflows and, once
+naip-platform is not a service. Nothing here runs on its own except six GitHub Actions workflows and, once
 installed on the naip-agents VM, the uptime timer in `deploy/vm/`. It holds:
 
 1. Eleven Python libraries (`packages/naip-*`) that the apps install from PyPI (NP-0017).
@@ -578,8 +578,11 @@ workflow binding, a failed read of the deployer's IAM policy, and a mapping it m
   window. Two notification routes match those two environments. `--apply`
   uploads the dashboards and provisions the alerts with `GRAFANA_URL` and `GRAFANA_SA_TOKEN`, loaded from
   `.env.op` (1Password references only); the JSON files are committed. `--apply` reuses an existing ntfy
-  contact point, or creates one from `NAIP_ALERT_NTFY_URL` / `NAIP_ALERT_NTFY_TOKEN`. Import and apply
-  steps: [dashboards/README.md](dashboards/README.md). NP-0020.
+  contact point, or creates one from `NAIP_ALERT_NTFY_URL` / `NAIP_ALERT_NTFY_TOKEN`. After a merge to
+  `main` that changes `dashboards/`, `.github/workflows/grafana-apply.yml` runs that apply with the
+  `grafana-apply` environment secrets, then reads back the five live rules. Missing secrets skip the job.
+  Import, the one-time service-account grant, and apply steps: [dashboards/README.md](dashboards/README.md).
+  NP-0020.
 - Uptime checks five endpoints (Ari's `/health`, the chief-of-staff service's `/ping`, workgraph-mcp's
   `/mcp`, which should answer 401, the naip-invest paper service's `/ping`, and twin-mcp's `/health` as
   workload `n886b-twin`) and posts one `uptime` event per check to Grafana Cloud's OTLP logs gateway. Every
@@ -606,6 +609,7 @@ workflow binding, a failed read of the deployer's IAM policy, and a mapping it m
 | `release.yml` | push to `main` touching a package `pyproject.toml`; dispatch | tests and verify, tag, GitHub Release, PyPI upload, pin propagation |
 | `propagate-pins.yml` | called by `release.yml`; dispatch | downstream pin PRs |
 | `uptime.yml` | every 15 minutes (best-effort: GitHub runs it far less often); dispatch | backstop endpoint checks as `uptime` events |
+| `grafana-apply.yml` | push to `main` touching `dashboards/**` or this workflow; dispatch from `main` | regenerate check, `build.py --apply`, live-rule pause read-back; skips when Grafana secrets are unset |
 | `secrets.yml` | every push and pull request; dispatch | gitleaks over the new commits (a push's commits, or a PR's); a manual run scans the whole history |
 
 All third-party actions are pinned to commit SHAs. Tests use fakes; nothing calls a model or the network.

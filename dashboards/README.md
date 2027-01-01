@@ -40,11 +40,52 @@ naip-obs events are on: a page tagged `kill-switch` becomes a `kill` event; ever
 `alert` event. The events carry the alert key, severity, status and tags — never the title or the body.
 An app can also call `naip.obs.events.record_kill()` / `record_alert()`.
 
+## Apply after a merge
+
+`.github/workflows/grafana-apply.yml` runs `dashboards/build.py --apply` on a push to `main` that
+changes `dashboards/**` or the workflow itself, and on `workflow_dispatch` from `main`. It does not
+run on `pull_request` or `pull_request_target`. The job checks that the committed dashboard JSON and
+`alerts.json` match a fresh `build.py`, applies, then reads back the five live rules and fails if any
+pause state disagrees with `LIVE_ALERTS_PAUSED`. While that setting is `True`, an unpaused live rule
+fails the job. Unpausing stays a pull request that changes `LIVE_ALERTS_PAUSED`; the workflow only
+applies the committed state.
+
+If `GRAFANA_URL` or `GRAFANA_SA_TOKEN` is unset, the job writes a notice and exits 0. It does not
+call Grafana. In CI the apply prints each dashboard UID and status, and does not print the Grafana URL.
+
+Re-run only the latest run of this workflow. Re-running an older run applies that older commit and
+overwrites Grafana with the older dashboards and alert rules.
+
+### One-time grant (Bryan)
+
+1. In Grafana Cloud, open Administration, then Users and access, then Service accounts. Create
+   `naip-platform-apply` with basic role None.
+2. Grant Edit, not Admin, on the three naip dashboards (`naip-ecosystem`, `naip-overview`,
+   `naip-workload`) and on the `naip-alerts` folder. If `naip-alerts` does not exist yet, create that
+   folder first, then grant Edit on it.
+3. Assign the fixed role `fixed:alerting.provisioning:writer`.
+4. If a later apply returns 403, add the specific missing fixed role named by that error. Do not
+   grant org-wide Editor or Admin.
+5. Add a token on that service account. Record the expiry. Do not paste the token into the repo,
+   an issue, or a pull request.
+6. Before this workflow is merged, in GitHub open `bnairn/naip-platform`, then Settings, then
+   Environments. Create `grafana-apply` and limit deployment branches to `main`. If the environment
+   does not exist, the first run creates it with no branch restriction. Add the environment secrets
+   `GRAFANA_URL` (the stack URL,
+   `https://<stack>.grafana.net`) and `GRAFANA_SA_TOKEN` (the service-account token). If no ntfy
+   contact point exists yet, also add `NAIP_ALERT_NTFY_URL`, and `NAIP_ALERT_NTFY_TOKEN` if that
+   topic needs a token. The existing ntfy contact point is reused when Grafana already has one.
+   Do not add these as repository secrets.
+
+After the secrets exist, run the workflow once from `main` (Actions, Grafana apply, Run workflow)
+or merge a change under `dashboards/`. Confirm the job summary shows all five live rules paused.
+If a run must be repeated, re-run only the latest run.
+
 ## Upload with the Grafana API
 
 `--apply` posts each dashboard to `{GRAFANA_URL}/api/dashboards/db`, then provisions the alert rules in
-`alerts.json`. The token needs the Editor role for dashboards and permission to provision Grafana
-alerting (folder, rules, mute timings, contact points, notification policy). Never commit the token.
+`alerts.json`. The service account uses basic role None, Edit on the naip dashboards and the
+`naip-alerts` folder, and `fixed:alerting.provisioning:writer`. Never commit the token.
 From this repo, with 1Password references in `.env.op`:
 
 ```bash
@@ -89,10 +130,11 @@ Unpause, after the live schedulers exist:
 
 1. Set `LIVE_ALERTS_PAUSED = False`.
 2. Run `python dashboards/build.py` and commit the regenerated `alerts.json` if this is a lasting change.
-3. Apply with Bryan's Grafana credentials.
-4. Verify each `naip-invest live …` rule is unpaused.
+3. Merge that change. The Grafana apply workflow applies it from `main`.
+4. Verify each `naip-invest live …` rule is unpaused. The workflow read-back fails if the live
+   pause state does not match `LIVE_ALERTS_PAUSED`.
 
-Re-pause on rollback: set `LIVE_ALERTS_PAUSED = True`, regenerate, apply, and verify the live rules are paused again.
+Re-pause on rollback: set `LIVE_ALERTS_PAUSED = True`, regenerate, merge, and confirm the live rules are paused again.
 
 Until the live rules are unpaused, a stopped live job will not page. Applying the paused rules does not page just because live has not run yet.
 
