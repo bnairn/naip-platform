@@ -1,0 +1,76 @@
+# Apply Grafana dashboards and alert rules after a merge to main.
+# naip-platform is public: this workflow runs only on push to main and on dispatch from main.
+# Secrets GRAFANA_URL and GRAFANA_SA_TOKEN are optional until Bryan adds them; missing secrets skip.
+name: Grafana apply
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "dashboards/**"
+      - ".github/workflows/grafana-apply.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: grafana-apply
+  cancel-in-progress: false
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Require main
+        if: github.ref != 'refs/heads/main'
+        run: |
+          echo "Grafana apply runs only from main, not ${GITHUB_REF}" >&2
+          exit 1
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+      - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86  # v5
+      - name: Require committed dashboards
+        run: |
+          set -euo pipefail
+          uv sync --locked
+          uv run --locked python dashboards/build.py
+          if [ -n "$(git status --porcelain -- dashboards)" ]; then
+            echo "committed dashboards/*.json or dashboards/alerts.json are stale; regenerate and commit" >&2
+            git status --porcelain -- dashboards >&2
+            git diff -- dashboards >&2
+            exit 1
+          fi
+      - name: Check Grafana secrets
+        id: secrets
+        env:
+          GRAFANA_URL: ${{ secrets.GRAFANA_URL }}
+          GRAFANA_SA_TOKEN: ${{ secrets.GRAFANA_SA_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -z "${GRAFANA_URL}" ] || [ -z "${GRAFANA_SA_TOKEN}" ]; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            echo "::notice::Grafana apply skipped: repository secrets GRAFANA_URL and GRAFANA_SA_TOKEN are not both set"
+            {
+              echo "## Grafana apply skipped"
+              echo
+              echo "Repository secrets \`GRAFANA_URL\` and \`GRAFANA_SA_TOKEN\` are not both set."
+              echo "Add them under Settings, Secrets and variables, Actions, then re-run this workflow from main."
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          echo "skip=false" >> "$GITHUB_OUTPUT"
+      - name: Apply dashboards and alerts
+        if: steps.secrets.outputs.skip != 'true'
+        env:
+          GRAFANA_URL: ${{ secrets.GRAFANA_URL }}
+          GRAFANA_SA_TOKEN: ${{ secrets.GRAFANA_SA_TOKEN }}
+          NAIP_ALERT_NTFY_URL: ${{ secrets.NAIP_ALERT_NTFY_URL }}
+          NAIP_ALERT_NTFY_TOKEN: ${{ secrets.NAIP_ALERT_NTFY_TOKEN }}
+        run: uv run --locked python dashboards/build.py --apply
+      - name: Verify live rule pause state
+        if: steps.secrets.outputs.skip != 'true'
+        env:
+          GRAFANA_URL: ${{ secrets.GRAFANA_URL }}
+          GRAFANA_SA_TOKEN: ${{ secrets.GRAFANA_SA_TOKEN }}
+        run: uv run --locked python dashboards/verify_live_rules.py

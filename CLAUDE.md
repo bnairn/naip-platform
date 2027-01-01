@@ -21,9 +21,10 @@ uv run --locked python scripts/verify.py   # release metadata: changelog heading
   Don't run it over the tree. Match the surrounding style in lines you change.
 - `python3 dashboards/build.py` regenerates `dashboards/*.json` and `dashboards/alerts.json`; commit
   them with any change to `build.py` or `alerts.py`. `--apply` uploads dashboards and provisions the
-  naip-invest paper and live job alerts; it needs Bryan's credentials: don't run it.
-  Import and apply steps: `dashboards/README.md`. Live rules follow `LIVE_ALERTS_PAUSED` and stay
-  paused until the live schedulers start.
+  naip-invest paper and live job alerts. After a merge to `main`, `.github/workflows/grafana-apply.yml`
+  runs that apply; don't run `--apply` yourself. Import, apply, and Bryan's one-time grant:
+  `dashboards/README.md`. Live rules follow `LIVE_ALERTS_PAUSED` and stay paused until the live
+  schedulers start.
 - `python3 scripts/release.py detect-releases` lists package versions that have no tag on origin yet.
   It is read-only. Don't run `cut-releases`.
 
@@ -37,7 +38,8 @@ uv run --locked python scripts/verify.py   # release metadata: changelog heading
 - `scripts/release.py`, `releases/consumers.json`, `.github/workflows/release.yml` and
   `propagate-pins.yml`: tagging and downstream pin PRs (see `docs/RELEASING.md`). `tests/` covers these.
 - `dashboards/build.py`: Grafana dashboards as code. `dashboards/alerts.py`: Grafana alert rules for
-  missed or failed naip-invest paper and live jobs, applied by the same `--apply`. Live rules stay
+  missed or failed naip-invest paper and live jobs, applied by the same `--apply` and by
+  `.github/workflows/grafana-apply.yml` after a merge to `main`. Live rules stay
   paused behind `LIVE_ALERTS_PAUSED`. `scripts/uptime.py` + `deploy/vm/`: endpoint checks
   from a timer on the naip-agents VM (installing it is Bryan's step); `.github/workflows/uptime.yml`: the same
   checks as a backstop. Change a check in both (`tests/test_uptime.py` compares them).

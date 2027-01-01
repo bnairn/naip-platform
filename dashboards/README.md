@@ -40,6 +40,39 @@ naip-obs events are on: a page tagged `kill-switch` becomes a `kill` event; ever
 `alert` event. The events carry the alert key, severity, status and tags — never the title or the body.
 An app can also call `naip.obs.events.record_kill()` / `record_alert()`.
 
+## Apply after a merge
+
+`.github/workflows/grafana-apply.yml` runs `dashboards/build.py --apply` on a push to `main` that
+changes `dashboards/**` or the workflow itself, and on `workflow_dispatch` from `main`. It does not
+run on `pull_request` or `pull_request_target`. The job checks that the committed dashboard JSON and
+`alerts.json` match a fresh `build.py`, applies, then reads back the five live rules and fails if any
+pause state disagrees with `LIVE_ALERTS_PAUSED`. While that setting is `True`, an unpaused live rule
+fails the job. Unpausing stays a pull request that changes `LIVE_ALERTS_PAUSED`; the workflow only
+applies the committed state.
+
+If `GRAFANA_URL` or `GRAFANA_SA_TOKEN` is unset, the job writes a notice and exits 0. It does not
+call Grafana.
+
+### One-time grant (Bryan)
+
+1. In Grafana Cloud, open Administration, then Users and access, then Service accounts. Create
+   `naip-platform-apply`. Prefer basic role None, plus folder Admin on the folder that holds the naip
+   dashboards and on `naip-alerts`, plus the alert-provisioning permissions. If a later apply gets
+   403 on the org notification policy or the contact-point list, use basic role Editor and record
+   that. Do not use Admin.
+2. Add a token on that service account. Record the expiry. Do not paste the token into the repo,
+   an issue, or a pull request.
+3. In GitHub, open `bnairn/naip-platform`, then Settings, then Secrets and variables, then Actions.
+   Add the repository secrets `GRAFANA_URL` (the stack URL, `https://<stack>.grafana.net`) and
+   `GRAFANA_SA_TOKEN` (the service-account token). If no ntfy contact point exists yet, also add
+   `NAIP_ALERT_NTFY_URL`, and `NAIP_ALERT_NTFY_TOKEN` if that topic needs a token. The existing ntfy
+   contact point is reused when Grafana already has one.
+4. Optional: put those secrets in a GitHub environment `grafana-apply` whose deployment branches
+   are limited to `main`.
+
+After the secrets exist, run the workflow once from `main` (Actions, Grafana apply, Run workflow)
+or merge a change under `dashboards/`. Confirm the job summary shows all five live rules paused.
+
 ## Upload with the Grafana API
 
 `--apply` posts each dashboard to `{GRAFANA_URL}/api/dashboards/db`, then provisions the alert rules in
@@ -89,10 +122,11 @@ Unpause, after the live schedulers exist:
 
 1. Set `LIVE_ALERTS_PAUSED = False`.
 2. Run `python dashboards/build.py` and commit the regenerated `alerts.json` if this is a lasting change.
-3. Apply with Bryan's Grafana credentials.
-4. Verify each `naip-invest live …` rule is unpaused.
+3. Merge that change. The Grafana apply workflow applies it from `main`.
+4. Verify each `naip-invest live …` rule is unpaused. The workflow read-back fails if the live
+   pause state does not match `LIVE_ALERTS_PAUSED`.
 
-Re-pause on rollback: set `LIVE_ALERTS_PAUSED = True`, regenerate, apply, and verify the live rules are paused again.
+Re-pause on rollback: set `LIVE_ALERTS_PAUSED = True`, regenerate, merge, and confirm the live rules are paused again.
 
 Until the live rules are unpaused, a stopped live job will not page. Applying the paused rules does not page just because live has not run yet.
 
