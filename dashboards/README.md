@@ -51,33 +51,39 @@ fails the job. Unpausing stays a pull request that changes `LIVE_ALERTS_PAUSED`;
 applies the committed state.
 
 If `GRAFANA_URL` or `GRAFANA_SA_TOKEN` is unset, the job writes a notice and exits 0. It does not
-call Grafana.
+call Grafana. In CI the apply prints each dashboard UID and status, and does not print the Grafana URL.
+
+Re-run only the latest run of this workflow. Re-running an older run applies that older commit and
+overwrites Grafana with the older dashboards and alert rules.
 
 ### One-time grant (Bryan)
 
 1. In Grafana Cloud, open Administration, then Users and access, then Service accounts. Create
-   `naip-platform-apply`. Prefer basic role None, plus folder Admin on the folder that holds the naip
-   dashboards and on `naip-alerts`, plus the alert-provisioning permissions. If a later apply gets
-   403 on the org notification policy or the contact-point list, use basic role Editor and record
-   that. Do not use Admin.
-2. Add a token on that service account. Record the expiry. Do not paste the token into the repo,
+   `naip-platform-apply` with basic role None.
+2. Grant Edit, not Admin, on the three naip dashboards (`naip-ecosystem`, `naip-overview`,
+   `naip-workload`) and on the `naip-alerts` folder. If `naip-alerts` does not exist yet, create that
+   folder first, then grant Edit on it.
+3. Assign the fixed role `fixed:alerting.provisioning:writer`.
+4. If a later apply returns 403, add the specific missing fixed role named by that error. Do not
+   grant org-wide Editor or Admin.
+5. Add a token on that service account. Record the expiry. Do not paste the token into the repo,
    an issue, or a pull request.
-3. In GitHub, open `bnairn/naip-platform`, then Settings, then Secrets and variables, then Actions.
-   Add the repository secrets `GRAFANA_URL` (the stack URL, `https://<stack>.grafana.net`) and
-   `GRAFANA_SA_TOKEN` (the service-account token). If no ntfy contact point exists yet, also add
-   `NAIP_ALERT_NTFY_URL`, and `NAIP_ALERT_NTFY_TOKEN` if that topic needs a token. The existing ntfy
-   contact point is reused when Grafana already has one.
-4. Optional: put those secrets in a GitHub environment `grafana-apply` whose deployment branches
-   are limited to `main`.
+6. In GitHub, open `bnairn/naip-platform`, then Settings, then Environments. Create `grafana-apply`.
+   Limit deployment branches to `main`. Add the environment secrets `GRAFANA_URL` (the stack URL,
+   `https://<stack>.grafana.net`) and `GRAFANA_SA_TOKEN` (the service-account token). If no ntfy
+   contact point exists yet, also add `NAIP_ALERT_NTFY_URL`, and `NAIP_ALERT_NTFY_TOKEN` if that
+   topic needs a token. The existing ntfy contact point is reused when Grafana already has one.
+   Do not add these as repository secrets.
 
 After the secrets exist, run the workflow once from `main` (Actions, Grafana apply, Run workflow)
 or merge a change under `dashboards/`. Confirm the job summary shows all five live rules paused.
+If a run must be repeated, re-run only the latest run.
 
 ## Upload with the Grafana API
 
 `--apply` posts each dashboard to `{GRAFANA_URL}/api/dashboards/db`, then provisions the alert rules in
-`alerts.json`. The token needs the Editor role for dashboards and permission to provision Grafana
-alerting (folder, rules, mute timings, contact points, notification policy). Never commit the token.
+`alerts.json`. The service account uses basic role None, Edit on the naip dashboards and the
+`naip-alerts` folder, and `fixed:alerting.provisioning:writer`. Never commit the token.
 From this repo, with 1Password references in `.env.op`:
 
 ```bash

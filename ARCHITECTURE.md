@@ -580,8 +580,9 @@ workflow binding, a failed read of the deployer's IAM policy, and a mapping it m
   `.env.op` (1Password references only); the JSON files are committed. `--apply` reuses an existing ntfy
   contact point, or creates one from `NAIP_ALERT_NTFY_URL` / `NAIP_ALERT_NTFY_TOKEN`. After a merge to
   `main` that changes `dashboards/`, `.github/workflows/grafana-apply.yml` runs that apply with the
-  repository secrets, then reads back the five live rules. Missing secrets skip the job. Import, the
-  one-time service-account grant, and apply steps: [dashboards/README.md](dashboards/README.md). NP-0020.
+  `grafana-apply` environment secrets, then reads back the five live rules. Missing secrets skip the job.
+  Import, the one-time service-account grant, and apply steps: [dashboards/README.md](dashboards/README.md).
+  NP-0020.
 - Uptime checks five endpoints (Ari's `/health`, the chief-of-staff service's `/ping`, workgraph-mcp's
   `/mcp`, which should answer 401, the naip-invest paper service's `/ping`, and twin-mcp's `/health` as
   workload `n886b-twin`) and posts one `uptime` event per check to Grafana Cloud's OTLP logs gateway. Every

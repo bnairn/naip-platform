@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from dashboards import alerts, verify_live_rules
+from dashboards import alerts, build, verify_live_rules
 
 ROOT = Path(__file__).resolve().parents[1]
 WORKFLOW = ROOT / ".github" / "workflows" / "grafana-apply.yml"
@@ -89,25 +89,50 @@ def test_verify_cli_requires_both_secrets(monkeypatch, capsys):
     assert "GRAFANA_SA_TOKEN" in capsys.readouterr().err
 
 
+def test_ci_apply_log_omits_the_grafana_url(monkeypatch):
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    monkeypatch.setenv("CI", "true")
+    line = build.apply_log_line("naip-ecosystem", "success", "https://example.grafana.net", "/d/naip-ecosystem")
+    assert line == "naip-ecosystem success"
+    assert "example.grafana.net" not in line
+    assert "https://" not in line
+
+
+def test_local_apply_log_may_include_the_grafana_url(monkeypatch):
+    monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
+    monkeypatch.delenv("CI", raising=False)
+    line = build.apply_log_line("naip-overview", "success", "https://example.grafana.net/", "/d/naip-overview")
+    assert line == "naip-overview success https://example.grafana.net/d/naip-overview"
+
+
 def test_grafana_apply_workflow_is_main_only_and_pinned():
     text = WORKFLOW.read_text(encoding="utf-8")
     trigger = text.split("\non:\n", 1)[1].split("\npermissions:", 1)[0]
+    jobs = text.split("\njobs:\n", 1)[1]
+    require_main, apply = jobs.split("\n  apply:\n", 1)
     assert "pull_request" not in trigger
     assert "pull_request_target" not in trigger
     assert "branches: [main]" in trigger
     assert "dashboards/**" in text
     assert "workflow_dispatch:" in text
-    assert "github.ref != 'refs/heads/main'" in text
-    assert "Grafana apply runs only from main" in text
+    assert "Grafana apply runs only from main" in require_main
+    assert "concurrency:" not in text.split("\njobs:\n", 1)[0]
+    assert "concurrency:" not in require_main
+    assert "environment:" not in require_main
+    assert "needs: require-main" in apply
+    assert "environment: grafana-apply" in apply
+    assert "group: grafana-apply" in apply
+    assert "cancel-in-progress: false" in apply
     assert "permissions:\n  contents: read" in text
-    assert "group: grafana-apply" in text
-    assert "cancel-in-progress: false" in text
+    assert "persist-credentials: false" in apply
     assert CHECKOUT in text
     assert SETUP_UV in text
     assert "uses: actions/checkout@v" not in text
     assert "uses: astral-sh/setup-uv@v" not in text
     assert "GRAFANA_URL" in text and "GRAFANA_SA_TOKEN" in text
     assert "Grafana apply skipped" in text
+    assert "environment secrets" in text
+    assert "repository secrets" not in text
     assert "dashboards/build.py --apply" in text
     assert "dashboards/verify_live_rules.py" in text
     assert "git status --porcelain -- dashboards" in text

@@ -99,8 +99,8 @@ the API upload (`GRAFANA_URL` and a `GRAFANA_SA_TOKEN` from the environment, nev
 committed) are in [dashboards/README.md](dashboards/README.md). The same `--apply` provisions Grafana
 alert rules that page ntfy when a naip-invest paper or live job (`plan`, `plan-core`, `watch`, `report`) is
 missed or fails. Live rules are committed paused behind `LIVE_ALERTS_PAUSED`.
-After a merge to `main`, `.github/workflows/grafana-apply.yml` applies them when the repository
-secrets `GRAFANA_URL` and `GRAFANA_SA_TOKEN` are set, and skips with a notice when they are not.
+After a merge to `main`, `.github/workflows/grafana-apply.yml` applies them when the `grafana-apply`
+environment secrets `GRAFANA_URL` and `GRAFANA_SA_TOKEN` are set, and skips with a notice when they are not.
 Bryan's one-time Grafana service-account steps are in [dashboards/README.md](dashboards/README.md).
 `op run --env-file .env.op -- uv run python dashboards/build.py --apply` is the manual upload (`.env.op` holds
 1Password references for `GRAFANA_URL` and `GRAFANA_SA_TOKEN` in Bryan's vault). `scripts/uptime.py` checks each workload's endpoint (all but swon and naip-control, which have none) every 5 minutes from a systemd timer
