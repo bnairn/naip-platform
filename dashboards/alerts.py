@@ -350,7 +350,7 @@ class Grafana:
         req = urllib.request.Request(
             f"{self.url}{path}", data=data, method=method,
             headers={"Authorization": f"Bearer {self.token}", "Content-Type": "application/json",
-                     "Accept": "application/json", "X-Disable-Provenance": "true"})
+                     "Accept": "application/json"})
         try:
             with urllib.request.urlopen(req, timeout=30) as resp:
                 raw = resp.read()

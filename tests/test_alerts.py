@@ -90,11 +90,11 @@ def test_daily_lookback_covers_the_rest_of_the_day_without_yesterday():
             continue
         ran = _minutes(spec["at"])
         lookback_min = spec["lookback_s"] // 60
+        first_unmuted = ran + spec["grace_min"]
         # At 23:59 the lookback must still include today's scheduled success.
         assert day_end - lookback_min <= ran, job
-        # The same lookback must not reach yesterday's run, 24 hours earlier.
-        assert lookback_min < 24 * 60, job
-        assert day_end - lookback_min > ran - 24 * 60, job
+        # At the first unmuted minute, the window must not reach yesterday's run.
+        assert first_unmuted - lookback_min > ran - 24 * 60, job
         rule = next(r for r in alerts.rules() if r["uid"] == f"naip-invest-{job}-missed")
         window = f"{lookback_min // 60}h" if lookback_min % 60 == 0 else f"{lookback_min}m"
         assert f"[{window}]" in rule["data"][0]["model"]["expr"]
@@ -219,7 +219,7 @@ def test_apply_reuses_existing_ntfy_contact_point(monkeypatch):
     assert "ops-email" in receivers and "Bryan ntfy" in receivers
     assert fake.folder["uid"] == alerts.FOLDER_UID
     assert ("POST", "/api/v1/provisioning/contact-points") not in fake.calls
-    assert fake.headers and all(value == "true" for value in fake.headers)
+    assert fake.headers and all(value is None for value in fake.headers)
 
 
 def test_apply_creates_contact_point_from_env_without_printing_secrets(monkeypatch, capsys):

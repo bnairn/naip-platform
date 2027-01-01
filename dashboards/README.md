@@ -82,7 +82,8 @@ minutes 09:00–15:55, `report` 16:15. The same windows apply to both environmen
 | `naip-invest live job failed` | Same window as the paper failed-job rule, for `environment=live`. Committed paused. |
 
 Live rules follow `LIVE_ALERTS_PAUSED` in `dashboards/alerts.py`. The committed value is `True`.
-Do not unpause them in the Grafana UI: the next `--apply` writes the committed pause state.
+Do not unpause them in the Grafana UI. `--apply` does not send `X-Disable-Provenance`, so provisioned
+rules stay locked in the UI and the next apply writes the committed pause state.
 
 Unpause, after the live schedulers exist:
 
