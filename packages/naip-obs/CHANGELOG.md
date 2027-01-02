@@ -1,6 +1,6 @@
 # naip-obs changelog
 
-## Unreleased
+## 0.8.0 (2027-01-02)
 - Every event carries `ts` (unix seconds) so dashboards can compute hours since the last successful run.
   Existing fields are unchanged.
 - `record_alert()` and `record_kill()` emit content-free `alert` and `kill` events (key, severity, status,
